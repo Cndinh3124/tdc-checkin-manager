@@ -10,8 +10,8 @@ import { CurrentUser } from '../common/current-user';
 import { ApiResult } from '../common/api-result';
 import { Err } from '../common/errors';
 import { ActivitiesService } from './activities.service';
-import { assertTransition, STATUS_LABEL, WorkflowAction as Action } from './activity-rules';
-import { ActivityDto, BulkEvaluateDto, EvaluateDto, RewardDto } from './dto/activity.dto';
+import { assertSamComplete, assertTransition, STATUS_LABEL, WorkflowAction as Action } from './activity-rules';
+import { ActivityDto, BulkEvaluateDto, EvaluateDto, RewardDto, SamCodesDto } from './dto/activity.dto';
 import { AcademicYear } from './entities/academic-year.entity';
 import { Activity, Reward } from './entities/activity.entity';
 import { ActivityLink, WorkflowAction } from './entities/activity-parts.entity';
@@ -60,6 +60,48 @@ export class ActivityWorkflowService {
     });
   }
 
+  // [NV] Ma SAM chi cap khi ho so da du noi dung (ke hoach, minh chung, duong link, bao cao ket qua = da nop ket qua):
+  // nhap truoc luc "Cho danh gia" (de danh gia hang loat) hoac sua sau khi danh gia. Ho so da chot thi phai mo lai. Chi Doan truong.
+  async setSamCodes(actor: CurrentUser, id: string, dto: SamCodesDto): Promise<ActivityDto> {
+    if (actor.role !== 'SCHOOL_ADMIN') throw Err.forbidden();
+    if (dto.samActivityCode === undefined && dto.samAttendCode === undefined && dto.samSupportCode === undefined && dto.samAttendPoints === undefined && dto.samSupportPoints === undefined) {
+      throw Err.bad('NOTHING_TO_UPDATE', 'Cần nhập ít nhất một mã hoặc điểm.');
+    }
+    const change = await this.ds.transaction(async (m) => {
+      const { activity: a } = await this.activities.load(m, actor, id, 'manage', true);
+      const year = await m.findOneOrFail(AcademicYear, { where: { id: a.academicYearId } });
+      this.activities.assertYearOpen(year);
+      if (a.status === 'LOCKED') throw Err.conflict('NOT_EDITABLE', 'Hồ sơ đã chốt, hãy mở lại hồ sơ trước khi sửa mã SAM.');
+      if (!['PENDING_EVAL', 'EVALUATED'].includes(a.status)) {
+        throw Err.conflict('SAM_NOT_READY', 'Chỉ cấp mã SAM khi hồ sơ đã nộp đủ nội dung và báo cáo kết quả (từ "Chờ đánh giá" trở đi).');
+      }
+      const before = await this.activities.snapshotOf(m, a);
+      const prev = this.samOf(a);
+      this.applySamCodes(a, dto);
+      // da danh gia "Hoan thanh" thi khong duoc xoa / de thieu ma bat buoc; dang cho danh gia thi cho nhap truoc tung phan
+      if (a.status === 'EVALUATED' && a.evaluation === 'COMPLETED') assertSamComplete(a);
+      await m.save(a);
+      await this.activities.recordVersion(m, a, 'SAM_CODES', actor.id, before);
+      return { before: prev, after: this.samOf(a) };
+    });
+    await this.audit.log(actor, 'ACTIVITY_SAM_CODES', 'activity', id, change);
+    return this.activities.get(actor, id);
+  }
+
+  private samOf = (a: Activity) => ({
+    samActivityCode: a.samActivityCode, samAttendCode: a.samAttendCode, samAttendPoints: a.samAttendPoints,
+    samSupportCode: a.samSupportCode, samSupportPoints: a.samSupportPoints,
+  });
+
+  // undefined = giu nguyen; null = xoa; gia tri = dat
+  private applySamCodes(a: Activity, dto: SamCodesDto): void {
+    if (dto.samActivityCode !== undefined) a.samActivityCode = dto.samActivityCode;
+    if (dto.samAttendCode !== undefined) a.samAttendCode = dto.samAttendCode;
+    if (dto.samSupportCode !== undefined) a.samSupportCode = dto.samSupportCode;
+    if (dto.samAttendPoints !== undefined) a.samAttendPoints = dto.samAttendPoints;
+    if (dto.samSupportPoints !== undefined) a.samSupportPoints = dto.samSupportPoints;
+  }
+
   // tra lai bo sung: tu "Cho duyet ke hoach" ve Nhap, tu "Cho danh gia" ve Dang trien khai; bat buoc noi dung
   returnBack(actor: CurrentUser, id: string, note: string) {
     return this.run(actor, id, {
@@ -96,6 +138,9 @@ export class ActivityWorkflowService {
       action: 'EVALUATE', adminOnly: true, to: 'UNIT', version: 'EVALUATE',
       message: (a) => `Hồ sơ ${a.code} đã được đánh giá: ${dto.result === 'COMPLETED' ? 'Hoàn thành' : 'Chưa hoàn thành'}`,
       apply: (a, _m, now) => {
+        // [NV] "Hoan thanh" = ho so du noi dung -> Doan truong nhap tay ma SAM (ma da nhap truoc duoc tinh, nen danh gia hang loat duoc);
+        // "Chua hoan thanh" khong cap ma
+        if (dto.result === 'COMPLETED') { this.applySamCodes(a, dto); assertSamComplete(a); }
         a.status = 'EVALUATED'; a.evaluation = dto.result; a.evaluationNote = dto.note ?? null; a.evaluatedBy = actor.id; a.evaluatedAt = now;
         return dto.note ?? null;
       },

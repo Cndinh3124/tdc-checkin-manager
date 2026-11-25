@@ -7,6 +7,8 @@ import { checkinAs, openEvent, setupWorld, World } from './public-helpers';
 const DAY = 86_400_000;
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+// [NV] danh gia "Hoan thanh" bat buoc nhap tay Ma hoat dong SAM (ma ho tro chi can khi co sinh vien ho tro)
+const SAM = { samActivityCode: '252-01-301A-001', samAttendCode: 'TG-001', samAttendPoints: 5 };
 
 describe('Quan ly hoat dong', () => {
   let app: INestApplication;
@@ -62,7 +64,7 @@ describe('Quan ly hoat dong', () => {
         await as(app, cntt).patch(`/api/admin/activities/${id}`).send({ links: keep }).expect(200);
         await act(cntt, id, 'submit-result');
       }
-      if (s === 'EVALUATED') await act(admin, id, 'evaluate', { result: 'COMPLETED' });
+      if (s === 'EVALUATED') await act(admin, id, 'evaluate', { result: 'COMPLETED', ...SAM });
       if (s === 'LOCKED') await act(admin, id, 'reward', { result: 'APPROVED' });
     }
   }
@@ -301,7 +303,7 @@ describe('Quan ly hoat dong', () => {
       expect((await act(admin, a.id, 'approve')).body.status).toBe('IN_PROGRESS');
       await as(app, cntt).patch(`/api/admin/activities/${a.id}`).send({ links: [{ group: 'RESULT', url: 'https://docs.google.com/document/d/kq' }] }).expect(200);
       expect((await act(cntt, a.id, 'submit-result')).body.status).toBe('PENDING_EVAL');
-      const ev = (await act(admin, a.id, 'evaluate', { result: 'COMPLETED', note: 'Tốt' })).body;
+      const ev = (await act(admin, a.id, 'evaluate', { result: 'COMPLETED', note: 'Tốt', ...SAM })).body;
       expect(ev).toMatchObject({ status: 'EVALUATED', evaluation: 'COMPLETED', evaluationNote: 'Tốt' });
       const rw = (await act(admin, a.id, 'reward', { result: 'APPROVED' })).body;
       expect(rw).toMatchObject({ status: 'LOCKED', reward: 'APPROVED', canEdit: false });
@@ -382,6 +384,8 @@ describe('Quan ly hoat dong', () => {
       await as(app, admin).post('/api/admin/activities/bulk/approve').send({ ids: Array.from({ length: 101 }, (_, i) => `3f0c1b6e-8a4d-4c9e-9b1a-${String(i).padStart(12, '0')}`) }).expect(400);
       // danh gia hang loat
       await advance(a.id, 'PENDING_EVAL');
+      // danh gia hang loat "Hoan thanh" dung ma SAM da nhap truoc cho tung ho so
+      await as(app, admin).patch(`/api/admin/activities/${a.id}/sam-codes`).send(SAM).expect(200);
       const e = (await as(app, admin).post('/api/admin/activities/bulk/evaluate').send({ ids: [a.id], result: 'COMPLETED' }).expect(200)).body;
       expect(e.done).toEqual([a.id]);
     });

@@ -6,7 +6,7 @@ import { ReasonDto } from '../common/dto/reason.dto';
 import { ActivitiesService } from './activities.service';
 import { ActivityWorkflowService } from './activity-workflow.service';
 import {
-  ActivityListQuery, BulkApproveDto, BulkEvaluateDto, CommentDto, CreateActivityDto, EvaluateDto, LinkEventDto, NoteDto, RewardDto, UpdateActivityDto,
+  ActivityListQuery, BulkApproveDto, BulkEvaluateDto, CommentDto, CreateActivityDto, EvaluateDto, LinkEventDto, NoteDto, RewardDto, SamCodesDto, UpdateActivityDto,
 } from './dto/activity.dto';
 
 @Controller('admin/activities')
@@ -104,6 +104,13 @@ export class ActivitiesController {
   @Post(':id/approve') @HttpCode(200)
   approve(@CurrentUser() u: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     return this.flow.approve(u, id);
+  }
+
+  // [NV] nhap truoc / sua hai ma SAM khi ho so da nop bao cao ket qua (Doan truong cap theo quy dinh cua phan mem SAM)
+  @Roles('SCHOOL_ADMIN')
+  @Patch(':id/sam-codes')
+  setSamCodes(@CurrentUser() u: CurrentUserType, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SamCodesDto) {
+    return this.flow.setSamCodes(u, id, dto);
   }
 
   @Roles('SCHOOL_ADMIN')

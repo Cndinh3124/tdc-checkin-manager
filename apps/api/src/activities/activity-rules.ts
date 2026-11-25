@@ -2,7 +2,7 @@
 // Dac ta quan-ly-hoat-dong 3.1, 3.2, 4.1.
 import { createHash } from 'crypto';
 import { Err } from '../common/errors';
-import { ActivityStatus } from './entities/activity.entity';
+import { ActivityMode, ActivityStatus } from './entities/activity.entity';
 import { LinkGroup } from './entities/activity-parts.entity';
 
 export const LINK_LIMIT_PER_GROUP = 5; // [YC] toi da 5 link moi nhom
@@ -35,6 +35,56 @@ export const SOURCE_STATUS: Record<WorkflowAction, ActivityStatus[]> = {
 export function assertTransition(action: WorkflowAction, status: ActivityStatus): void {
   if (!SOURCE_STATUS[action].includes(status)) {
     throw Err.conflict('INVALID_STATE', `Hồ sơ đang ở trạng thái "${STATUS_LABEL[status]}", không thực hiện được thao tác này.`);
+  }
+}
+
+// [NV] hinh thuc tham gia cua bao cao hoat dong (chon nhieu): Truc tiep / Online co sinh vien ho tro va / hoac tham gia;
+// Phoi hop (khoa, doanh nghiep, dia phuong gan ket) chi co sinh vien tham gia. Thu tu duoi day la thu tu luu va hien thi.
+export const PARTICIPATION_TYPES = ['ONSITE_SUPPORT', 'ONSITE_ATTEND', 'ONLINE_SUPPORT', 'ONLINE_ATTEND', 'COOP_ATTEND'] as const;
+export type ParticipationType = (typeof PARTICIPATION_TYPES)[number];
+
+export const PARTICIPATION_LABEL: Record<ParticipationType, string> = {
+  ONSITE_SUPPORT: 'Trực tiếp - có sinh viên hỗ trợ', ONSITE_ATTEND: 'Trực tiếp - có sinh viên tham gia',
+  ONLINE_SUPPORT: 'Online - có sinh viên hỗ trợ', ONLINE_ATTEND: 'Online - có sinh viên tham gia',
+  COOP_ATTEND: 'Phối hợp - chỉ có sinh viên tham gia',
+};
+
+// bo trung, dung thu tu co dinh (de so sanh / luu lich su on dinh), loai gia tri la
+export const normalizeParticipation = (list: readonly string[]): ParticipationType[] => PARTICIPATION_TYPES.filter((t) => list.includes(t));
+export const serializeParticipation = (list: readonly string[]): string => normalizeParticipation(list).join(',');
+export const parseParticipation = (csv: string): ParticipationType[] => normalizeParticipation(csv.split(','));
+
+// ho so / client cu chi gui "mode": quy doi sang hinh thuc tham gia (chi co sinh vien tham gia)
+export const participationFromMode = (mode: ActivityMode): ParticipationType[] =>
+  mode === 'ONLINE' ? ['ONLINE_ATTEND'] : mode === 'HYBRID' ? ['ONSITE_ATTEND', 'ONLINE_ATTEND'] : ['ONSITE_ATTEND'];
+
+// cot mode cu suy ra tu participation: co ca truc tiep (hoac phoi hop) lan online = HYBRID
+export function modeFromParticipation(list: readonly string[]): ActivityMode {
+  const online = list.some((t) => t.startsWith('ONLINE'));
+  const onsite = list.some((t) => !t.startsWith('ONLINE'));
+  return online && onsite ? 'HYBRID' : online ? 'ONLINE' : 'ONSITE';
+}
+
+// [NV] co sinh vien ho tro (truc tiep hoac online) thi moi co "Ma ho tro to chuc SAM"
+export const hasSupport = (list: readonly string[]): boolean => list.includes('ONSITE_SUPPORT') || list.includes('ONLINE_SUPPORT');
+
+// [NV] ma SAM hoat dong luon can (cap cho hoat dong, vi du 2026-200). Co sinh vien tham gia thi can them ma tham gia + diem tham gia,
+// co sinh vien ho tro thi can them ma ho tro + diem ho tro (ma + diem nay cap cho sinh vien, diem la diem ren luyen moi sinh vien nhan)
+export const hasAttend = (list: readonly string[]): boolean => list.some((t) => t.endsWith('_ATTEND'));
+
+export function assertSamComplete(a: {
+  samActivityCode: string | null; samAttendCode: string | null; samAttendPoints: number | null;
+  samSupportCode: string | null; samSupportPoints: number | null; participation: string;
+}): void {
+  const parts = parseParticipation(a.participation);
+  if (!a.samActivityCode) throw Err.bad('SAM_CODE_REQUIRED', 'Cần nhập Mã hoạt động SAM.');
+  if (hasAttend(parts)) {
+    if (!a.samAttendCode) throw Err.bad('SAM_ATTEND_CODE_REQUIRED', 'Hoạt động có sinh viên tham gia: cần nhập Mã tham gia.');
+    if (a.samAttendPoints === null) throw Err.bad('SAM_POINTS_REQUIRED', 'Hoạt động có sinh viên tham gia: cần nhập Điểm tham gia.');
+  }
+  if (hasSupport(parts)) {
+    if (!a.samSupportCode) throw Err.bad('SAM_SUPPORT_CODE_REQUIRED', 'Hoạt động có sinh viên hỗ trợ: cần nhập Mã hỗ trợ tổ chức SAM.');
+    if (a.samSupportPoints === null) throw Err.bad('SAM_SUPPORT_POINTS_REQUIRED', 'Hoạt động có sinh viên hỗ trợ: cần nhập Điểm hỗ trợ.');
   }
 }
 

@@ -3,13 +3,13 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AcademicYear, Activity, ActivityCategory, ActivityLink, api, ApiError, LinkGroup, LinkType, Page, Unit } from '../api';
 import { useAuth } from '../auth';
-import { LEVEL_LABEL, LINK_GROUP_LABEL, LINK_TYPE_LABEL, MODE_LABEL, toIso, toLocalInput } from '../format';
+import { LEVEL_LABEL, LINK_GROUP_LABEL, LINK_TYPE_LABEL, PARTICIPATION_GROUPS, toIso, toLocalInput } from '../format';
 
 interface LinkRow { group: LinkGroup; type: LinkType; url: string; publishedOn: string }
 const MAX_PER_GROUP = 5;
 
 const empty = {
-  academicYearId: '', unitId: '', categoryId: '', level: '', name: '', startAt: '', endAt: '', location: '', mode: 'ONSITE',
+  academicYearId: '', unitId: '', categoryId: '', level: '', name: '', startAt: '', endAt: '', location: '',
   targetAudience: '', expectedCount: '', manualCount: '', budgetPlanned: '', budgetActual: '', ownerName: '', ownerPhone: '', planUrl: '', note: '',
 };
 
@@ -26,6 +26,8 @@ export function ActivityForm() {
   const [f, setF] = useState(empty);
   const [coUnitIds, setCoUnitIds] = useState<string[]>([]);
   const [links, setLinks] = useState<LinkRow[]>([]);
+  // hinh thuc to chuc, chon nhieu (mac dinh: truc tiep co sinh vien tham gia)
+  const [participation, setParticipation] = useState<string[]>(['ONSITE_ATTEND']);
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [categories, setCategories] = useState<ActivityCategory[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -53,11 +55,12 @@ export function ActivityForm() {
         if (!a.canEdit) { setError('Hồ sơ này hiện không sửa được (đang chờ duyệt, đã chốt hoặc thuộc năm học đã khóa).'); return; }
         setF({
           academicYearId: a.academicYear?.id ?? '', unitId: a.unit?.id ?? '', categoryId: a.category?.id ?? '', level: a.level, name: a.name,
-          startAt: toLocalInput(a.startAt), endAt: toLocalInput(a.endAt), location: a.location ?? '', mode: a.mode,
+          startAt: toLocalInput(a.startAt), endAt: toLocalInput(a.endAt), location: a.location ?? '',
           targetAudience: a.targetAudience ?? '', expectedCount: a.expectedCount?.toString() ?? '', manualCount: a.manualCount?.toString() ?? '',
           budgetPlanned: a.budgetPlanned?.toString() ?? '', budgetActual: a.budgetActual?.toString() ?? '', ownerName: a.ownerName ?? '',
           ownerPhone: a.ownerPhone ?? '', planUrl: a.planUrl ?? '', note: a.note ?? '',
         });
+        setParticipation(a.participation);
         setCoUnitIds(a.coUnits.map((u) => u.id));
         setLinks((a.links ?? []).map((l: ActivityLink) => ({ group: l.group, type: l.type, url: l.url, publishedOn: l.publishedOn ?? '' })));
         setLoaded(true);
@@ -72,6 +75,7 @@ export function ActivityForm() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (participation.length === 0) return setError('Chọn ít nhất một hình thức tổ chức.');
     setBusy(true);
     setError('');
     const linkBody = links.filter((l) => l.url.trim()).map((l) => ({
@@ -82,7 +86,7 @@ export function ActivityForm() {
         // khi sua, o de trong nghia la xoa gia tri (null)
         const body = {
           categoryId: f.categoryId || null, level: f.level || undefined, name: f.name, startAt: toIso(f.startAt), endAt: toIso(f.endAt),
-          location: f.location, mode: f.mode, targetAudience: f.targetAudience, expectedCount: intOrNull(f.expectedCount),
+          location: f.location, participation, targetAudience: f.targetAudience, expectedCount: intOrNull(f.expectedCount),
           manualCount: intOrNull(f.manualCount), budgetPlanned: intOrNull(f.budgetPlanned), budgetActual: intOrNull(f.budgetActual),
           ownerName: f.ownerName, ownerPhone: f.ownerPhone, planUrl: f.planUrl, note: f.note, coUnitIds, links: linkBody,
         };
@@ -93,7 +97,7 @@ export function ActivityForm() {
         const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
         const created = await api<Activity>('POST', '/admin/activities', {
           academicYearId: f.academicYearId, unitId: isSchool ? opt(f.unitId) : undefined, categoryId: opt(f.categoryId), level: opt(f.level),
-          name: f.name, startAt: toIso(f.startAt), endAt: toIso(f.endAt), location: opt(f.location), mode: f.mode,
+          name: f.name, startAt: toIso(f.startAt), endAt: toIso(f.endAt), location: opt(f.location), participation,
           targetAudience: opt(f.targetAudience), expectedCount: num(f.expectedCount), manualCount: num(f.manualCount),
           budgetPlanned: num(f.budgetPlanned), budgetActual: num(f.budgetActual), ownerName: opt(f.ownerName), ownerPhone: opt(f.ownerPhone),
           planUrl: opt(f.planUrl), note: opt(f.note), coUnitIds, links: linkBody,
@@ -157,13 +161,24 @@ export function ActivityForm() {
               {Object.entries(LEVEL_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
-          <label className="field">
-            <span>Hình thức</span>
-            <select value={f.mode} onChange={(e) => set('mode', e.target.value)}>
-              {Object.entries(MODE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </label>
         </div>
+        <fieldset className="field" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
+          <legend><span>Hình thức tổ chức * (chọn một hoặc nhiều)</span></legend>
+          {PARTICIPATION_GROUPS.map((g) => (
+            <div key={g.title} style={{ margin: '6px 0' }}>
+              <b>{g.title}</b>
+              <div className="row" style={{ gap: 18, flexWrap: 'wrap' }}>
+                {g.items.map(([v, l]) => (
+                  <label key={v} className="check">
+                    <input type="checkbox" checked={participation.includes(v)}
+                      onChange={(e) => setParticipation((p) => (e.target.checked ? [...p, v] : p.filter((x) => x !== v)))} />
+                    {l}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </fieldset>
         <div className="grid2">
           <label className="field"><span>Bắt đầu *</span><input type="datetime-local" required value={f.startAt} onChange={(e) => set('startAt', e.target.value)} /></label>
           <label className="field"><span>Kết thúc *</span><input type="datetime-local" required min={f.startAt || undefined} value={f.endAt} onChange={(e) => set('endAt', e.target.value)} /></label>

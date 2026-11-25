@@ -1,18 +1,20 @@
 // DTO vao / ra cua hoat dong - dac ta quan-ly-hoat-dong 3, 4. [BM] du lieu ra chi qua toActivityDto.
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { DATE_MSG, emptyToNull, isoDate, line, text } from '../../common/dto/transforms';
 import { PaginationQuery } from '../../common/dto/pagination.dto';
 import { Activity, ActivityLevel, ActivityMode, ActivityStatus, Evaluation, Reward } from '../entities/activity.entity';
 import { ActivityLink, LinkGroup, LinkType } from '../entities/activity-parts.entity';
+import { ParticipationType, PARTICIPATION_TYPES, parseParticipation } from '../activity-rules';
 
 const LEVELS = ['SCHOOL', 'FACULTY', 'CLASS'];
 const MODES = ['ONSITE', 'ONLINE', 'HYBRID'];
 const GROUPS = ['MEDIA', 'PUBLICATION', 'RESULT'];
 const LINK_TYPES = ['FACEBOOK', 'VIDEO', 'PHOTO', 'INFOGRAPHIC', 'NEWS', 'OTHER'];
 const STATUSES = ['DRAFT', 'PENDING_PLAN', 'IN_PROGRESS', 'PENDING_EVAL', 'EVALUATED', 'LOCKED'];
+const SAM_POINTS_MAX = 1000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export class LinkInputDto {
@@ -55,8 +57,14 @@ export class CreateActivityDto {
   @IsOptional() @Transform(line) @IsString() @MaxLength(255)
   location?: string;
 
+  // hinh thuc cu (chon mot): chi dung khi khong gui participation
   @IsOptional() @IsIn(MODES, { message: 'Hình thức không hợp lệ' })
   mode?: ActivityMode;
+
+  // [NV] hinh thuc tham gia, chon nhieu, it nhat mot
+  @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'Chọn ít nhất một hình thức tổ chức' }) @ArrayMaxSize(PARTICIPATION_TYPES.length) @ArrayUnique()
+  @IsIn(PARTICIPATION_TYPES, { each: true, message: 'Hình thức tổ chức không hợp lệ' })
+  participation?: string[];
 
   @IsOptional() @Transform(line) @IsString() @MaxLength(255)
   targetAudience?: string;
@@ -101,6 +109,9 @@ export class UpdateActivityDto {
   @IsOptional() @Transform(isoDate) @IsDate({ message: DATE_MSG }) endAt?: Date;
   @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @Transform(line) @IsString() @MaxLength(255) location?: string | null;
   @IsOptional() @IsIn(MODES) mode?: ActivityMode;
+  @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'Chọn ít nhất một hình thức tổ chức' }) @ArrayMaxSize(PARTICIPATION_TYPES.length) @ArrayUnique()
+  @IsIn(PARTICIPATION_TYPES, { each: true, message: 'Hình thức tổ chức không hợp lệ' })
+  participation?: string[];
   @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @Transform(line) @IsString() @MaxLength(255) targetAudience?: string | null;
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) @Max(1_000_000) expectedCount?: number | null;
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) @Max(1_000_000) manualCount?: number | null;
@@ -133,7 +144,28 @@ export class NoteDto {
   note: string;
 }
 
-export class EvaluateDto {
+// [NV] ma SAM hoat dong + ma / diem cap cho sinh vien (tham gia, ho tro) do Doan truong nhap tay khi danh gia bao cao (ho so da du noi dung) hoac sua sau; khong rang buoc cu phap.
+// null / chuoi rong = xoa ma
+export class SamCodesDto {
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @Transform(line) @IsString() @MaxLength(40, { message: 'Mã hoạt động SAM tối đa 40 ký tự' })
+  samActivityCode?: string | null;
+
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @Transform(line) @IsString() @MaxLength(40, { message: 'Mã hỗ trợ tổ chức SAM tối đa 40 ký tự' })
+  samSupportCode?: string | null;
+
+  @IsOptional() @Transform(emptyToNull) @ValidateIf((_o, v) => v !== null) @Transform(line) @IsString() @MaxLength(40, { message: 'Mã tham gia tối đa 40 ký tự' })
+  samAttendCode?: string | null;
+
+  // diem cap cho sinh vien, di kem ma tham gia / ma ho tro: so >= 0, toi da 2 chu so thap phan; null = xoa
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Điểm tham gia phải là số (tối đa 2 chữ số thập phân)' }) @Min(0, { message: 'Điểm không được âm' }) @Max(SAM_POINTS_MAX, { message: `Điểm tối đa ${SAM_POINTS_MAX}` })
+  samAttendPoints?: number | null;
+
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Điểm hỗ trợ phải là số (tối đa 2 chữ số thập phân)' }) @Min(0, { message: 'Điểm không được âm' }) @Max(SAM_POINTS_MAX, { message: `Điểm tối đa ${SAM_POINTS_MAX}` })
+  samSupportPoints?: number | null;
+}
+
+// ket qua danh gia + (neu "Hoan thanh") hai ma SAM
+export class EvaluateDto extends SamCodesDto {
   @IsIn(['COMPLETED', 'NOT_COMPLETED'], { message: 'Kết quả đánh giá không hợp lệ' })
   result: Evaluation;
 
@@ -180,8 +212,9 @@ export interface ActivityDto {
   unit: { id: string; name: string; code: string } | null;
   category: { id: string; name: string } | null;
   level: ActivityLevel; name: string; startAt: Date; endAt: Date;
-  location: string | null; mode: ActivityMode; targetAudience: string | null;
+  location: string | null; mode: ActivityMode; participation: ParticipationType[]; targetAudience: string | null;
   expectedCount: number | null;
+  samActivityCode: string | null; samSupportCode: string | null; samAttendCode: string | null; samAttendPoints: number | null; samSupportPoints: number | null;
   // co buoi diem danh gan kem thi tu dong, khong thi nhap tay (manualCount)
   actualCount: number | null; actualSource: 'ATTENDANCE' | 'MANUAL' | null; manualCount: number | null;
   budgetPlanned: number | null; budgetActual: number | null;
@@ -217,7 +250,8 @@ export function toActivityDto(a: Activity, x: DtoExtras): ActivityDto {
     unit: a.unit ? { id: a.unit.id, name: a.unit.name, code: a.unit.code } : null,
     category: a.category ? { id: a.category.id, name: a.category.name } : null,
     level: a.level, name: a.name, startAt: a.startAt, endAt: a.endAt,
-    location: a.location, mode: a.mode, targetAudience: a.targetAudience, expectedCount: a.expectedCount,
+    location: a.location, mode: a.mode, participation: parseParticipation(a.participation), targetAudience: a.targetAudience, expectedCount: a.expectedCount,
+    samActivityCode: a.samActivityCode, samSupportCode: a.samSupportCode, samAttendCode: a.samAttendCode, samAttendPoints: a.samAttendPoints, samSupportPoints: a.samSupportPoints,
     actualCount: useAttendance ? x.attendance : a.manualCount,
     actualSource: useAttendance ? 'ATTENDANCE' : a.manualCount !== null ? 'MANUAL' : null,
     manualCount: a.manualCount,

@@ -37,7 +37,9 @@ export interface EventItem {
   checkinCloseAt: string;
   hasDrl: boolean;
   drlPoints: number | null;
-  controlLevel: 'NORMAL' | 'TIGHT';
+  samCode?: string | null;
+  samName?: string | null;
+  controlLevel: 'NORMAL' | 'CODE' | 'TIGHT' | 'STRONG';
   requireCheckout: boolean;
   graceMinutes: number;
   hasVerifyCode: boolean;
@@ -372,6 +374,12 @@ export interface Activity {
   endAt: string;
   location: string | null;
   mode: 'ONSITE' | 'ONLINE' | 'HYBRID';
+  participation: string[];
+  samActivityCode: string | null;
+  samSupportCode: string | null;
+  samAttendCode: string | null;
+  samAttendPoints: number | null;
+  samSupportPoints: number | null;
   targetAudience: string | null;
   expectedCount: number | null;
   actualCount: number | null;

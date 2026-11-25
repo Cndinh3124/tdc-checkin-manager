@@ -97,15 +97,25 @@ export const LINK_GROUP_LABEL: Record<string, string> = { MEDIA: 'Sản phẩm t
 export const LINK_TYPE_LABEL: Record<string, string> = { FACEBOOK: 'Facebook', VIDEO: 'Video', PHOTO: 'Hình ảnh', INFOGRAPHIC: 'Infographic', NEWS: 'Tin bài', OTHER: 'Khác' };
 export const LEVEL_LABEL: Record<string, string> = { SCHOOL: 'Cấp trường', FACULTY: 'Cấp khoa', CLASS: 'Cấp lớp' };
 export const MODE_LABEL: Record<string, string> = { ONSITE: 'Trực tiếp', ONLINE: 'Trực tuyến', HYBRID: 'Kết hợp' };
+// hinh thuc to chuc cua bao cao hoat dong (chon nhieu) - khop PARTICIPATION_TYPES o API
+export const PARTICIPATION_GROUPS: Array<{ title: string; items: Array<[string, string]> }> = [
+  { title: 'Trực tiếp', items: [['ONSITE_SUPPORT', 'Có sinh viên hỗ trợ'], ['ONSITE_ATTEND', 'Có sinh viên tham gia']] },
+  { title: 'Online', items: [['ONLINE_SUPPORT', 'Có sinh viên hỗ trợ'], ['ONLINE_ATTEND', 'Có sinh viên tham gia']] },
+  { title: 'Phối hợp (khoa, doanh nghiệp / địa phương gắn kết với khoa…)', items: [['COOP_ATTEND', 'Chỉ có sinh viên tham gia']] },
+];
+export const participationText = (list: string[]): string =>
+  PARTICIPATION_GROUPS.flatMap((g) => g.items.filter(([v]) => list.includes(v)).map(([, l]) => `${g.title.split(' (')[0]} - ${l.toLowerCase()}`)).join('; ') || '—';
 export const WORKFLOW_LABEL: Record<string, string> = {
   SUBMIT: 'Nộp kế hoạch', APPROVE: 'Duyệt kế hoạch', RETURN: 'Trả lại bổ sung', SUBMIT_RESULT: 'Nộp kết quả',
-  EVALUATE: 'Đánh giá', REWARD: 'Xét khen thưởng', REOPEN: 'Mở lại hồ sơ',
+  EVALUATE: 'Đánh giá', REWARD: 'Xét khen thưởng', REOPEN: 'Mở lại hồ sơ', SAM_CODES: 'Cập nhật mã SAM',
 };
 export const FIELD_LABEL: Record<string, string> = {
   name: 'Tên hoạt động', startAt: 'Bắt đầu', endAt: 'Kết thúc', location: 'Địa điểm', mode: 'Hình thức', level: 'Cấp tổ chức',
   targetAudience: 'Đối tượng', expectedCount: 'Dự kiến', manualCount: 'Thực tế (nhập tay)', budgetPlanned: 'Kinh phí dự kiến',
   budgetActual: 'Kinh phí thực tế', ownerName: 'Người phụ trách', ownerPhone: 'SĐT phụ trách', planUrl: 'Link kế hoạch', note: 'Ghi chú',
   categoryId: 'Lĩnh vực', links: 'Link sản phẩm', coUnitIds: 'Đơn vị phối hợp', academicYearId: 'Năm học',
+  participation: 'Hình thức tổ chức', samActivityCode: 'Mã hoạt động SAM', samSupportCode: 'Mã hỗ trợ tổ chức SAM',
+  samAttendCode: 'Mã tham gia', samAttendPoints: 'Điểm tham gia', samSupportPoints: 'Điểm hỗ trợ',
 };
 
 export function ActivityBadge({ status }: { status: string }) {

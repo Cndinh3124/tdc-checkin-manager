@@ -14,7 +14,10 @@ import { UnitScopeService } from '../common/unit-scope.service';
 import { Event } from '../events/entities/event.entity';
 import { Unit } from '../units/entities/unit.entity';
 import { AdminUser } from '../users/entities/admin-user.entity';
-import { canEditStatus, checkLinkSet, cleanUrl, diffSnapshots, formatCode } from './activity-rules';
+import {
+  canEditStatus, checkLinkSet, cleanUrl, diffSnapshots, formatCode, modeFromParticipation, normalizeParticipation, parseParticipation,
+  participationFromMode, serializeParticipation,
+} from './activity-rules';
 import {
   ActivityDto, ActivityListQuery, CommentDto, CreateActivityDto, DtoExtras, toActivityDto, UpdateActivityDto,
 } from './dto/activity.dto';
@@ -157,10 +160,13 @@ export class ActivitiesService {
       const planUrl = dto.planUrl ? cleanUrl(dto.planUrl).url : null;
 
       const code = await this.nextCode(m, new Date(dto.startAt.getTime() + VN_OFFSET).getUTCFullYear());
+      // [NV] hinh thuc tham gia chon nhieu; client cu chi gui mode thi quy doi, khong gui gi thi mac dinh truc tiep co sinh vien tham gia
+      const participation = normalizeParticipation(dto.participation ?? participationFromMode(dto.mode ?? 'ONSITE'));
       const a = m.create(Activity, {
         id: randomUUID(), code, academicYearId: year.id, unitId, categoryId: dto.categoryId ?? null,
         level: dto.level ?? (unit.type === 'SCHOOL' ? 'SCHOOL' : 'FACULTY'), name: dto.name, startAt: dto.startAt, endAt: dto.endAt,
-        location: dto.location ?? null, mode: dto.mode ?? 'ONSITE', targetAudience: dto.targetAudience ?? null,
+        location: dto.location ?? null, mode: modeFromParticipation(participation), participation: serializeParticipation(participation),
+        samActivityCode: null, samAttendCode: null, samSupportCode: null, samAttendPoints: null, samSupportPoints: null, targetAudience: dto.targetAudience ?? null,
         expectedCount: dto.expectedCount ?? null, manualCount: dto.manualCount ?? null,
         budgetPlanned: dto.budgetPlanned === undefined ? null : String(dto.budgetPlanned),
         budgetActual: dto.budgetActual === undefined ? null : String(dto.budgetActual),
@@ -197,7 +203,11 @@ export class ActivitiesService {
       if (dto.startAt !== undefined || dto.endAt !== undefined) this.assertSchedule(year, a.startAt, a.endAt);
       if (dto.categoryId !== undefined) { await this.assertCategory(m, dto.categoryId ?? undefined); a.categoryId = dto.categoryId; }
       if (dto.location !== undefined) a.location = dto.location;
-      if (dto.mode !== undefined) a.mode = dto.mode;
+      if (dto.participation !== undefined || dto.mode !== undefined) {
+        const list = normalizeParticipation(dto.participation ?? participationFromMode(dto.mode as NonNullable<typeof dto.mode>));
+        a.participation = serializeParticipation(list);
+        a.mode = modeFromParticipation(list);
+      }
       if (dto.targetAudience !== undefined) a.targetAudience = dto.targetAudience;
       if (dto.expectedCount !== undefined) a.expectedCount = dto.expectedCount;
       if (dto.manualCount !== undefined) a.manualCount = dto.manualCount;
@@ -307,7 +317,9 @@ export class ActivitiesService {
     const n = (v: string | null) => (v === null ? null : Number(v));
     return {
       name: a.name, categoryId: a.categoryId, level: a.level, startAt: a.startAt.toISOString(), endAt: a.endAt.toISOString(),
-      location: a.location, mode: a.mode, targetAudience: a.targetAudience, expectedCount: a.expectedCount, manualCount: a.manualCount,
+      location: a.location, mode: a.mode, participation: parseParticipation(a.participation), samActivityCode: a.samActivityCode, samSupportCode: a.samSupportCode,
+      samAttendCode: a.samAttendCode, samAttendPoints: a.samAttendPoints, samSupportPoints: a.samSupportPoints,
+      targetAudience: a.targetAudience, expectedCount: a.expectedCount, manualCount: a.manualCount,
       budgetPlanned: n(a.budgetPlanned), budgetActual: n(a.budgetActual), ownerName: a.ownerName, ownerPhone: a.ownerPhone,
       planUrl: a.planUrl, note: a.note, status: a.status, evaluation: a.evaluation, evaluationNote: a.evaluationNote,
       reward: a.reward, rewardNote: a.rewardNote,

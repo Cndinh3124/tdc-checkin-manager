@@ -10,10 +10,10 @@ import { Dialog } from '../components/Dialog';
 import { ReasonDialog } from '../components/ReasonDialog';
 import {
   ACTIVITY_STEPS, ActivityBadge, ACTIVITY_STATUS, EVALUATION_LABEL, FIELD_LABEL, fmt, LEVEL_LABEL, LINK_GROUP_LABEL, LINK_TYPE_LABEL,
-  MODE_LABEL, REWARD_LABEL, vnd, WORKFLOW_LABEL,
+  participationText, REWARD_LABEL, vnd, WORKFLOW_LABEL,
 } from '../format';
 
-type Dlg = null | 'return' | 'reject' | 'evaluate' | 'reward' | 'reopen' | 'delete' | 'link';
+type Dlg = null | 'return' | 'reject' | 'evaluate' | 'reward' | 'reopen' | 'delete' | 'link' | 'sam';
 
 const show = (v: unknown): string => {
   if (v === null || v === undefined || v === '') return '—';
@@ -113,6 +113,7 @@ export function ActivityDetail() {
           {a.canReview && a.status === 'PENDING_EVAL' && <button className="btn primary" onClick={() => setDlg('evaluate')}>Đánh giá</button>}
           {a.canReview && a.status === 'EVALUATED' && <button className="btn primary" onClick={() => setDlg('reward')}>Xét khen thưởng</button>}
           {a.canReview && a.status === 'LOCKED' && <button className="btn" onClick={() => setDlg('reopen')}>Mở lại hồ sơ</button>}
+          {a.canReview && ['PENDING_EVAL', 'EVALUATED'].includes(a.status) && <button className="btn" onClick={() => setDlg('sam')}>Mã SAM</button>}
           {a.canEdit && a.status === 'DRAFT' && <button className="btn danger" onClick={() => setDlg('delete')}>Xóa</button>}
         </div>
       </div>
@@ -137,7 +138,11 @@ export function ActivityDetail() {
             <h2>Thông tin</h2>
             <dl className="kv">
               <dt>Thời gian</dt><dd>{fmt(a.startAt)} – {fmt(a.endAt)}</dd>
-              <dt>Địa điểm</dt><dd>{a.location ?? '—'} ({MODE_LABEL[a.mode]})</dd>
+              <dt>Địa điểm</dt><dd>{a.location ?? '—'}</dd>
+              <dt>Hình thức tổ chức</dt><dd>{participationText(a.participation)}</dd>
+              <dt>Mã hoạt động SAM</dt><dd className="mono">{a.samActivityCode ?? '—'}</dd>
+              {hasAttendOf(a) && <><dt>Mã tham gia</dt><dd className="mono">{a.samAttendCode ?? '—'}</dd><dt>Điểm tham gia</dt><dd>{a.samAttendPoints ?? '—'}</dd></>}
+              {hasSupportOf(a) && <><dt>Mã hỗ trợ tổ chức SAM</dt><dd className="mono">{a.samSupportCode ?? '—'}</dd><dt>Điểm hỗ trợ</dt><dd>{a.samSupportPoints ?? '—'}</dd></>}
               <dt>Đối tượng</dt><dd>{a.targetAudience ?? '—'}</dd>
               <dt>Phụ trách</dt><dd>{a.ownerName ?? '—'}{a.ownerPhone ? ` · ${a.ownerPhone}` : ''}</dd>
               <dt>Dự kiến / thực tế</dt>
@@ -267,17 +272,108 @@ export function ActivityDetail() {
           onSubmit={async (reason) => { await api('DELETE', `/admin/activities/${a.id}`, { reason }); nav('/hoat-dong'); }} />
       )}
       {dlg === 'evaluate' && (
-        <ChoiceDialog title="Đánh giá hoạt động" suggestion={checklist?.suggestion}
+        <ChoiceDialog title="Đánh giá hoạt động" suggestion={checklist?.suggestion} samFor={a} samWhen="COMPLETED"
           options={[['COMPLETED', 'Hoàn thành'], ['NOT_COMPLETED', 'Chưa hoàn thành']]} noteRequiredFor="NOT_COMPLETED"
-          onClose={() => setDlg(null)} onSubmit={async (result, note) => { await api('POST', `/admin/activities/${a.id}/evaluate`, { result, note: note || undefined }); await load(); }} />
+          onClose={() => setDlg(null)} onSubmit={async (result, note, sam) => { await api('POST', `/admin/activities/${a.id}/evaluate`, { result, note: note || undefined, ...(result === 'COMPLETED' ? sam : {}) }); await load(); }} />
       )}
       {dlg === 'reward' && (
         <ChoiceDialog title="Xét khen thưởng (sẽ chốt hồ sơ)" options={[['APPROVED', 'Đề xuất khen thưởng'], ['REJECTED', 'Không khen thưởng']]} noteRequiredFor="REJECTED"
           disabledOptions={a.evaluation === 'COMPLETED' ? [] : ['APPROVED']}
           onClose={() => setDlg(null)} onSubmit={async (result, note) => { await api('POST', `/admin/activities/${a.id}/reward`, { result, note: note || undefined }); await load(); }} />
       )}
+      {dlg === 'sam' && (
+        <SamDialog title="Mã SAM" confirmText="Lưu mã" requireCodes={a.status === 'EVALUATED' && a.evaluation === 'COMPLETED'} activity={a} onClose={() => setDlg(null)}
+          onSubmit={async (body) => { await api('PATCH', `/admin/activities/${a.id}/sam-codes`, body); await load(); }} />
+      )}
       {dlg === 'link' && <LinkEventDialog activity={a} onClose={() => setDlg(null)} onDone={load} />}
     </>
+  );
+}
+
+// [NV] ma SAM cua HOAT DONG (vi du 403, 252-01-301A-002) + ma / diem cap cho SINH VIEN: tham gia (ma tham gia + diem tham gia), ho tro (ma ho tro + diem ho tro).
+// Doan truong nhap tay; ma khong kiem cu phap
+interface SamForm { act: string; att: string; attPts: string; sup: string; supPts: string }
+interface SamInput {
+  samActivityCode: string; samAttendCode: string; samAttendPoints: number | null; samSupportCode: string; samSupportPoints: number | null;
+}
+const ptsText = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+const samFormOf = (a?: Activity): SamForm => ({
+  act: a?.samActivityCode ?? '', att: a?.samAttendCode ?? '', attPts: ptsText(a?.samAttendPoints), sup: a?.samSupportCode ?? '', supPts: ptsText(a?.samSupportPoints),
+});
+// o diem trong = null (xoa diem)
+const numOrNull = (t: string) => (t.trim() === '' ? null : Number(t));
+const samInputOf = (f: SamForm): SamInput => ({
+  samActivityCode: f.act.trim(), samAttendCode: f.att.trim(), samAttendPoints: numOrNull(f.attPts), samSupportCode: f.sup.trim(), samSupportPoints: numOrNull(f.supPts),
+});
+const hasAttendOf = (a?: Activity) => Boolean(a?.participation.some((p) => p.endsWith('_ATTEND')));
+const hasSupportOf = (a?: Activity) => Boolean(a?.participation.some((p) => p.endsWith('_SUPPORT')));
+
+// Ma hoat dong SAM luon co; cap [ma tham gia | diem tham gia] khi co sinh vien tham gia; cap [ma ho tro | diem ho tro] khi co sinh vien ho tro.
+// Dau * = bat buoc (khi danh gia "Hoan thanh")
+function SamFields({ value, onChange, required, hasAttend, hasSupport, autoFocus }: {
+  value: SamForm; onChange: (v: SamForm) => void; required: boolean; hasAttend: boolean; hasSupport: boolean; autoFocus?: boolean;
+}) {
+  const set = (k: keyof SamForm) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const star = required ? ' *' : '';
+  const pair = (label: string, code: 'att' | 'sup', pts: 'attPts' | 'supPts', ptsLabel: string) => (
+    <div className="row" style={{ alignItems: 'flex-end' }}>
+      <label className="field" style={{ flex: 2 }}>
+        <span>{label}{star}</span>
+        <input className="mono" maxLength={40} required={required} value={value[code]} onChange={set(code)} />
+      </label>
+      <label className="field" style={{ flex: 1 }}>
+        <span>{ptsLabel}{star}</span>
+        <input type="number" inputMode="decimal" min={0} max={1000} step="0.01" required={required} value={value[pts]} onChange={set(pts)} />
+      </label>
+    </div>
+  );
+  return (
+    <>
+      <label className="field">
+        <span>Mã hoạt động SAM{star}</span>
+        <input className="mono" maxLength={40} required={required} value={value.act} onChange={set('act')} autoFocus={autoFocus} />
+      </label>
+      {hasAttend && pair('Mã tham gia (cấp cho sinh viên tham gia)', 'att', 'attPts', 'Điểm tham gia')}
+      {hasSupport && pair('Mã hỗ trợ tổ chức SAM (cấp cho sinh viên hỗ trợ)', 'sup', 'supPts', 'Điểm hỗ trợ')}
+    </>
+  );
+}
+
+function SamDialog({ title, confirmText, activity, requireCodes, onClose, onSubmit }: {
+  title: string; confirmText: string; activity: Activity; requireCodes: boolean; onClose: () => void; onSubmit: (body: SamInput) => Promise<void>;
+}) {
+  const [sam, setSam] = useState<SamForm>(() => samFormOf(activity));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit(samInputOf(sam));
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Thao tác không thành công.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <form onSubmit={submit}>
+        {error && <div className="error" role="alert">{error}</div>}
+        <SamFields value={sam} onChange={setSam} required={requireCodes} hasAttend={hasAttendOf(activity)} hasSupport={hasSupportOf(activity)} autoFocus />
+        <p className="sub">
+          Mã SAM là mã của mục trong danh mục SAM (ví dụ 403 hoặc 252-01-301A-002). Mã tham gia / hỗ trợ là mã của dòng “Tham gia …” / “Hỗ trợ …” tương ứng, kèm điểm rèn luyện mỗi sinh viên nhận; chỉ hiện khi hoạt động có sinh viên tham gia / hỗ trợ. Nhập tay, mã không cần đúng cú pháp.
+          {!requireCodes && ' Có thể nhập trước (để đánh giá hàng loạt), chưa bắt buộc đủ cho đến khi đánh giá "Hoàn thành".'}
+        </p>
+        <div className="row">
+          <button type="button" className="btn" onClick={onClose}>Hủy</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : confirmText}</button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -294,14 +390,17 @@ function UnlinkButton({ activityId, eventId, onDone, onError }: { activityId: st
 }
 
 // chon mot ket qua + nhan xet (bat buoc voi ket qua tieu cuc)
-function ChoiceDialog({ title, options, noteRequiredFor, disabledOptions = [], suggestion, onClose, onSubmit }: {
+function ChoiceDialog({ title, options, noteRequiredFor, disabledOptions = [], suggestion, samFor, samWhen, onClose, onSubmit }: {
   title: string;
   options: Array<[string, string]>;
   noteRequiredFor: string;
   disabledOptions?: string[];
   suggestion?: string;
+  // [NV] khi chon ket qua samWhen thi bat buoc nhap tay ma SAM (ho so da du noi dung nen moi cap ma)
+  samFor?: Activity;
+  samWhen?: string;
   onClose: () => void;
-  onSubmit: (result: string, note: string) => Promise<void>;
+  onSubmit: (result: string, note: string, sam?: SamInput) => Promise<void>;
 }) {
   const first = options.find(([v]) => !disabledOptions.includes(v))?.[0] ?? options[0][0];
   const [result, setResult] = useState(suggestion && options.some(([v]) => v === suggestion) ? suggestion : first);
@@ -309,13 +408,15 @@ function ChoiceDialog({ title, options, noteRequiredFor, disabledOptions = [], s
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const needNote = result === noteRequiredFor;
+  const [sam, setSam] = useState<SamForm>(() => samFormOf(samFor));
+  const needSam = Boolean(samFor) && result === samWhen;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      await onSubmit(result, note.trim());
+      await onSubmit(result, note.trim(), needSam ? samInputOf(sam) : undefined);
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Thao tác không thành công.');
@@ -334,6 +435,14 @@ function ChoiceDialog({ title, options, noteRequiredFor, disabledOptions = [], s
           </label>
         ))}
         {disabledOptions.length > 0 && <small className="hint">Chỉ đề xuất khen thưởng khi hoạt động đã được đánh giá “Hoàn thành”.</small>}
+        {needSam && (
+          <>
+            <SamFields value={sam} onChange={setSam} required hasAttend={hasAttendOf(samFor)} hasSupport={hasSupportOf(samFor)} />
+            <small className="hint">
+              Hồ sơ đã đủ nội dung (kế hoạch, minh chứng, đường link, báo cáo kết quả) nên cấp mã tại đây. Mã SAM là mã của mục trong danh mục SAM (ví dụ 403 hoặc 252-01-301A-002); mã tham gia / hỗ trợ là mã của dòng “Tham gia …” / “Hỗ trợ …” tương ứng, kèm điểm rèn luyện mỗi sinh viên nhận. Nhập tay, mã không cần đúng cú pháp.
+            </small>
+          </>
+        )}
         <label className="field">
           <span>Nhận xét{needNote ? ' *' : ' (không bắt buộc)'}</span>
           <textarea rows={3} maxLength={1000} required={needNote} minLength={needNote ? 3 : undefined} value={note} onChange={(e) => setNote(e.target.value)} />

@@ -8,14 +8,14 @@ import { CurrentUser } from '../common/current-user';
 import { Err } from '../common/errors';
 import { UnitScopeService } from '../common/unit-scope.service';
 import { safeCell } from '../reports/reports.service';
-import { STATUS_LABEL } from './activity-rules';
+import { PARTICIPATION_LABEL, parseParticipation, STATUS_LABEL } from './activity-rules';
 import { ActivityStatsQuery } from './dto/admin.dto';
 import { AcademicYear } from './entities/academic-year.entity';
 
 interface Row {
   id: string; code: string; name: string; unitId: string; categoryId: string | null; status: keyof typeof STATUS_LABEL;
   evaluation: string | null; reward: string | null; startAt: Date; endAt: Date; location: string | null; expected: number | null;
-  planUrl: string | null; bp: string | null; ba: string | null; participants: number | null; media: number; pub: number; result: number;
+  planUrl: string | null; participation: string; samActivityCode: string | null; samAttendCode: string | null; samSupportCode: string | null; samAttendPoints: string | null; samSupportPoints: string | null; bp: string | null; ba: string | null; participants: number | null; media: number; pub: number; result: number;
 }
 
 const VN = 7 * 3600_000;
@@ -58,6 +58,8 @@ export class ActivityStatsService {
     const res = await this.ds.query(
       `SELECT a.id, a.code, a.name, a.unit_id AS unitId, a.category_id AS categoryId, a.status, a.evaluation, a.reward,
               a.start_at AS startAt, a.end_at AS endAt, a.location, a.expected_count AS expected, a.plan_url AS planUrl,
+              a.participation, a.sam_activity_code AS samActivityCode, a.sam_attend_code AS samAttendCode, a.sam_support_code AS samSupportCode,
+              a.sam_attend_points AS samAttendPoints, a.sam_support_points AS samSupportPoints,
               a.budget_planned AS bp, a.budget_actual AS ba,
               CASE WHEN EXISTS (SELECT 1 FROM activity_events ae WHERE ae.activity_id = a.id)
                    THEN (SELECT COUNT(DISTINCT t.mssv) FROM activity_events ae JOIN attendances t ON t.event_id = ae.event_id AND t.voided_at IS NULL WHERE ae.activity_id = a.id)
@@ -153,6 +155,8 @@ export class ActivityStatsService {
       { header: 'Kinh phí dự kiến', key: 'bp', width: 16 }, { header: 'Kinh phí thực tế', key: 'ba', width: 16 },
       { header: 'Trạng thái', key: 'st', width: 20 }, { header: 'Đánh giá', key: 'ev', width: 16 }, { header: 'Khen thưởng', key: 'rw', width: 16 },
       { header: 'Sản phẩm truyền thông', key: 'media', width: 14 }, { header: 'Link kế hoạch', key: 'plan', width: 40 },
+      { header: 'Hình thức tổ chức', key: 'part', width: 44 }, { header: 'Mã hoạt động SAM', key: 'samAct', width: 20 }, { header: 'Mã tham gia', key: 'samAtt', width: 18 }, { header: 'Điểm tham gia', key: 'samAttPts', width: 14 },
+      { header: 'Mã hỗ trợ tổ chức SAM', key: 'samSup', width: 22 }, { header: 'Điểm hỗ trợ', key: 'samSupPts', width: 14 },
     ];
     const when = (d: Date) => new Date(d.getTime() + VN).toISOString().replace('T', ' ').slice(0, 16);
     for (const r of rows) {
@@ -162,6 +166,9 @@ export class ActivityStatsService {
         bp: r.bp === null ? null : Number(r.bp), ba: r.ba === null ? null : Number(r.ba), st: STATUS_LABEL[r.status],
         ev: r.evaluation === 'COMPLETED' ? 'Hoàn thành' : r.evaluation === 'NOT_COMPLETED' ? 'Chưa hoàn thành' : '',
         rw: r.reward === 'APPROVED' ? 'Được khen thưởng' : r.reward === 'REJECTED' ? 'Không khen thưởng' : '', media: r.media, plan: safeCell(r.planUrl ?? ''),
+        part: safeCell(parseParticipation(r.participation).map((t) => PARTICIPATION_LABEL[t]).join('; ')),
+        samAct: safeCell(r.samActivityCode ?? ''), samSup: safeCell(r.samSupportCode ?? ''),
+        samAtt: safeCell(r.samAttendCode ?? ''), samAttPts: r.samAttendPoints === null ? null : Number(r.samAttendPoints), samSupPts: r.samSupportPoints === null ? null : Number(r.samSupportPoints),
       });
     }
     ws.getRow(1).font = { bold: true };

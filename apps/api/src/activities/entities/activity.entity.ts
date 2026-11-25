@@ -10,6 +10,9 @@ export type ActivityMode = 'ONSITE' | 'ONLINE' | 'HYBRID';
 export type Evaluation = 'COMPLETED' | 'NOT_COMPLETED';
 export type Reward = 'APPROVED' | 'REJECTED';
 
+// decimal tra ve chuoi: doc ra thanh so
+const POINTS = { to: (v: number | null | undefined) => v ?? null, from: (v: string | null) => (v === null ? null : Number(v)) };
+
 @Index('IDX_activities_year_unit', ['academicYearId', 'unitId'])
 @Entity('activities')
 export class Activity {
@@ -56,8 +59,31 @@ export class Activity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   location: string | null;
 
+  // suy ra tu participation (HYBRID khi co ca truc tiep lan online) de bao cao / lich cu van dung duoc
   @Column({ type: 'varchar', length: 10, default: 'ONSITE' })
   mode: ActivityMode;
+
+  // hinh thuc tham gia, chon nhieu: cac ma trong PARTICIPATION_TYPES, cach nhau dau phay, theo thu tu co dinh
+  @Column({ type: 'varchar', length: 120, default: 'ONSITE_ATTEND' })
+  participation: string;
+
+  // [NV] do Doan truong nhap luc duyet ke hoach, khoa khong sua duoc; khong rang buoc cu phap (Doan truong cap theo phan mem SAM)
+  @Column({ name: 'sam_activity_code', type: 'varchar', length: 40, nullable: true })
+  samActivityCode: string | null;
+
+  @Column({ name: 'sam_support_code', type: 'varchar', length: 40, nullable: true })
+  samSupportCode: string | null;
+
+  // [NV] ma + diem cap cho SINH VIEN (Doan truong nhap tay cung luc voi ma SAM cua hoat dong): sinh vien tham gia nhan ma + diem tham gia,
+  // sinh vien ho tro nhan ma + diem ho tro. Khac "ma SAM hoat dong" (cap cho chinh hoat dong, vi du 2026-200)
+  @Column({ name: 'sam_attend_code', type: 'varchar', length: 40, nullable: true })
+  samAttendCode: string | null;
+
+  @Column({ name: 'sam_attend_points', type: 'decimal', precision: 6, scale: 2, nullable: true, transformer: POINTS })
+  samAttendPoints: number | null;
+
+  @Column({ name: 'sam_support_points', type: 'decimal', precision: 6, scale: 2, nullable: true, transformer: POINTS })
+  samSupportPoints: number | null;
 
   @Column({ name: 'target_audience', type: 'varchar', length: 255, nullable: true })
   targetAudience: string | null;
