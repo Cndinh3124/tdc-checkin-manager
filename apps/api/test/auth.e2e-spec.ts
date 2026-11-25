@@ -2,6 +2,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { LoginAttemptService } from '../src/auth/login-attempt.service';
 import { loadEnv } from '../src/config/env';
 import { AdminUser } from '../src/users/entities/admin-user.entity';
 import { as, createTestApp, login, makeUser, PW, resetDb } from './helpers';
@@ -18,6 +19,7 @@ describe('Xac thuc quan tri', () => {
     await app.close();
   });
   beforeEach(async () => {
+    app.get(LoginAttemptService).reset();
     ds = await resetDb(app);
     await makeUser(ds, { email: 'admin@tdc.edu.vn', role: 'SCHOOL_ADMIN' });
   });
@@ -41,14 +43,41 @@ describe('Xac thuc quan tri', () => {
     expect(a.body.code).toBe('INVALID_CREDENTIALS');
   });
 
-  it('TU CHOI: khoa tam sau 5 lan sai, ke ca nhap dung mat khau; het han khoa thi vao duoc', async () => {
+  it('TU CHOI: sai 5 lan tu mot IP thi IP do bi chan, ke ca nhap dung mat khau; TK KHONG bi khoa (ke tan cong khong khoa duoc admin)', async () => {
     for (let i = 0; i < 5; i++) {
       await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: 'sai-mat-khau-1' }).expect(401);
+    }
+    const blocked = await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: PW }).expect(401);
+    expect(blocked.body.code).toBe('INVALID_CREDENTIALS'); // [BM] khong lo IP / TK dang bi chan
+    const row = await ds.getRepository(AdminUser).findOneByOrFail({ email: 'admin@tdc.edu.vn' });
+    expect(row.lockedUntil).toBeNull(); // chua khoa toan TK: admin that tu IP khac van vao duoc
+
+    app.get(LoginAttemptService).reset(); // mo phong IP khac / het cua so 15 phut
+    await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: PW }).expect(200);
+  });
+
+  it('TU CHOI: du 20 lan sai (nhieu IP) thi khoa tam TK, ke ca nhap dung mat khau; het han khoa thi vao duoc', async () => {
+    for (let ip = 0; ip < 4; ip++) {
+      for (let i = 0; i < 5; i++) {
+        await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: 'sai-mat-khau-1' }).expect(401);
+      }
+      app.get(LoginAttemptService).reset(); // IP tiep theo
     }
     const locked = await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: PW }).expect(401);
     expect(locked.body.code).toBe('INVALID_CREDENTIALS'); // [BM] khong lo TK dang bi khoa
 
     await ds.getRepository(AdminUser).update({ email: 'admin@tdc.edu.vn' }, { lockedUntil: new Date(Date.now() - 1000) });
+    await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: PW }).expect(200);
+  });
+
+  it('dang nhap dung xoa bo dem sai cua IP do', async () => {
+    for (let i = 0; i < 4; i++) {
+      await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: 'sai-mat-khau-1' }).expect(401);
+    }
+    await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: PW }).expect(200);
+    for (let i = 0; i < 4; i++) {
+      await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: 'sai-mat-khau-1' }).expect(401);
+    }
     await http().post('/api/admin/auth/login').send({ email: 'admin@tdc.edu.vn', password: PW }).expect(200);
   });
 
@@ -130,6 +159,18 @@ describe('Xac thuc quan tri', () => {
     expect(() => loadEnv({ ...base, JWT_ACCESS_SECRET: 'ngan' } as any)).toThrow(/qua yeu/);
     expect(() => loadEnv({ ...base, JWT_ACCESS_SECRET: 'changeme-changeme-changeme-changeme-0000' } as any)).toThrow(/qua yeu/);
     expect(() => loadEnv({ ...base, JWT_ACCESS_SECRET: 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo' } as any)).not.toThrow();
+  });
+
+  it('[BM] khoi dong production: nghe vong lap ma thieu TRUST_PROXY -> tu choi chay (IP se sai)', () => {
+    const prod = {
+      NODE_ENV: 'production', DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', PUBLIC_BASE_URL: 'https://x.example.vn',
+      JWT_ACCESS_SECRET: 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3',
+    };
+    expect(() => loadEnv({ ...prod } as any)).toThrow(/TRUST_PROXY/);
+    expect(() => loadEnv({ ...prod, TRUST_PROXY: 'false' } as any)).toThrow(/TRUST_PROXY/);
+    expect(() => loadEnv({ ...prod, TRUST_PROXY: 'true' } as any)).not.toThrow();
+    expect(() => loadEnv({ ...prod, HOST: '0.0.0.0' } as any)).not.toThrow(); // Docker: compose tu dat TRUST_PROXY
+    expect(() => loadEnv({ ...prod, NODE_ENV: 'development' } as any)).not.toThrow();
   });
 
   it('[BM] khoi dong: DEVICE_SECRET thieu / yeu / trung khoa JWT -> tu choi chay', () => {

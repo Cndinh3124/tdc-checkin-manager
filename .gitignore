@@ -9,3 +9,10 @@ loadtest/results/
 .DS_Store
 **/cookies.txt
 TDC-QR-Events-tai-lieu/
+
+# Terraform: state chua bi mat (mat khau DB, khoa...), tfvars chua gia tri that. Chi commit file .example
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

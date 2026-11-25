@@ -1,0 +1,21 @@
+# systemd: chep vao /etc/systemd/system/tdc-qr-api.service
+# Sua ExecStart cho dung duong dan node (lenh `which node`) neu khac /usr/bin/node.
+# Neu dung PM2 thi KHONG dung file nay, dung ecosystem.config.cjs.
+[Unit]
+Description=TDC QR Events API
+After=network.target mariadb.service
+
+[Service]
+User=doanhoi
+WorkingDirectory=/home/doanhoi/tdc-qr-events/apps/api
+# ung dung chi doc bien moi truong tien trinh; file .env viet dang KEY=value, khong dau nhay
+EnvironmentFile=/home/doanhoi/tdc-qr-events/apps/api/.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

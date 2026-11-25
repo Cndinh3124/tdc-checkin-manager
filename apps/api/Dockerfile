@@ -10,6 +10,8 @@ RUN npm run -w apps/api build
 
 FROM node:26.13.0-bookworm-slim AS runtime
 ENV NODE_ENV=production
+# trong container phai nghe moi giao dien (cong chi mo ra ngoai qua ports 127.0.0.1:3000 / ALB); chay tren may thuong thi mac dinh 127.0.0.1
+ENV HOST=0.0.0.0
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/

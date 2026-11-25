@@ -34,6 +34,20 @@ export class RateLimitService implements OnModuleDestroy {
     return b.count <= limit ? null : Math.max(1, Math.ceil((b.resetAt - now) / 1000));
   }
 
+  // so lan da dem trong cua so hien tai (khong tang dem); 0 neu chua co / het han
+  count(key: string, now = Date.now()): number {
+    const b = this.buckets.get(key);
+    return b && b.resetAt > now ? b.count : 0;
+  }
+
+  delete(key: string): void {
+    this.buckets.delete(key);
+  }
+
+  clear(): void {
+    this.buckets.clear();
+  }
+
   sweep(now: number): void {
     for (const [k, b] of this.buckets) if (b.resetAt <= now) this.buckets.delete(k);
   }

@@ -4,6 +4,8 @@
 export interface AppEnv {
   nodeEnv: string;
   port: number;
+  // dia chi lang nghe; mac dinh chi vong lap 127.0.0.1 (sau reverse proxy). Docker can dat HOST=0.0.0.0
+  host: string;
   db: { host: string; port: number; user: string; password: string; name: string; ssl: boolean };
   jwtAccessSecret: string;
   cookieSecure: boolean;
@@ -75,9 +77,16 @@ export function loadEnv(src: NodeJS.ProcessEnv = process.env): AppEnv {
   if (nodeEnv === 'production' && WEAK.test(password)) {
     throw new Error('DB_PASSWORD qua yeu cho moi truong production');
   }
+  const host = (src.HOST || '').trim() || '127.0.0.1';
+  // [BM] production nghe vong lap (127.0.0.1) tuc la di qua reverse proxy cung may; thieu TRUST_PROXY thi req.ip luon la
+  // 127.0.0.1 -> gioi han dang nhap / diem danh theo IP va chan "cung dien thoai" deu hong. Khong cho khoi dong de khong chay sai am tham.
+  if (nodeEnv === 'production' && ['127.0.0.1', '::1', 'localhost'].includes(host) && src.TRUST_PROXY !== 'true') {
+    throw new Error('Production sau reverse proxy (HOST la vong lap) bat buoc dat TRUST_PROXY=true de lay dung IP nguoi dung');
+  }
   return {
     nodeEnv,
     port: toInt(src, 'PORT', 3000),
+    host,
     db: {
       host: required(src, 'DB_HOST'),
       port: toInt(src, 'DB_PORT', 3306),

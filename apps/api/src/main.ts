@@ -9,7 +9,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: true });
   configureApp(app, env);
   app.enableShutdownHooks();
-  await app.listen(env.port, '0.0.0.0');
+  await app.listen(env.port, env.host);
 }
 
 bootstrap().catch((e) => {

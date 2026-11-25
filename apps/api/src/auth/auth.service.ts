@@ -11,9 +11,12 @@ import { assertStrongPassword } from '../common/password-policy';
 import { AdminUser } from '../users/entities/admin-user.entity';
 import { toUserDto, UserDto } from '../users/dto/user.dto';
 import { RefreshToken } from './entities/refresh-token.entity';
+import { LoginAttemptService } from './login-attempt.service';
 import { hashToken, REFRESH_TTL_MS, TokenService } from './token.service';
 
-const MAX_FAILED = 5; // [NV] 8.1: khoa sau 5 lan sai
+// [NV] 8.1: moi IP duoc sai toi da 5 lan / 15 phut cho mot tai khoan (LoginAttemptService); khoa toan tai khoan chi khi
+// tong so lan sai tu nhieu IP den 20 (chong do mat khau phan tan), de ke tan cong khong khoa duoc admin chi bang vai request.
+const MAX_FAILED = 20;
 const LOCK_MS = 15 * 60 * 1000; // khoa 15 phut
 
 export interface AuthResult {
@@ -32,6 +35,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
     private readonly ds: DataSource,
+    private readonly attempts: LoginAttemptService,
   ) {}
 
   async login(email: string, password: string, ip: string): Promise<AuthResult> {
@@ -41,17 +45,24 @@ export class AuthService {
     const hash = user ? user.passwordHash : await this.dummyHash;
     const passwordOk = await argon2.verify(hash, password).catch(() => false);
 
-    // B2: TK khong ton tai / bi khoa / dang bi khoa tam -> cung mot thong bao chung
-    if (!user || !user.isActive) throw Err.invalidLogin();
+    // B2: IP nay da sai qua nhieu lan voi TK nay / TK khong ton tai / bi khoa / dang bi khoa tam -> cung mot thong bao chung
+    // [BM] IP bi chan thi tu choi ca khi dung mat khau va khong tinh them vao bo dem cua TK
+    if (this.attempts.isBlocked(email, ip)) throw Err.invalidLogin();
+    if (!user || !user.isActive) {
+      this.attempts.recordFailure(email, ip);
+      throw Err.invalidLogin();
+    }
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) throw Err.invalidLogin();
 
-    // B3: sai mat khau -> tang dem, du 5 lan thi khoa tam 15 phut
+    // B3: sai mat khau -> tang dem theo IP va theo TK; tong 20 lan thi khoa tam TK 15 phut
     if (!passwordOk) {
+      this.attempts.recordFailure(email, ip);
       await this.registerFailure(user, ip);
       throw Err.invalidLogin();
     }
 
     // B4: thanh cong -> xoa dem sai, ghi lan dang nhap cuoi
+    this.attempts.recordSuccess(email, ip);
     await this.users.update(user.id, { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() });
     await this.audit.log({ id: user.id, ip }, 'LOGIN', 'user', user.id);
 
