@@ -5,6 +5,7 @@ import { createHmac, randomBytes, randomInt } from 'crypto';
 import { EntityManager } from 'typeorm';
 import { APP_ENV } from '../config/app-config.module';
 import { AppEnv } from '../config/env';
+import { needsSecretCode } from './event-rules';
 import { Event } from './entities/event.entity';
 import { EventQrToken, QrPurpose } from './entities/event-qr-token.entity';
 
@@ -42,10 +43,10 @@ export class QrService {
     return `${this.env.publicBaseUrl}/diem-danh/${token}`;
   }
 
-  // Dua ma 4 so ve dung voi muc kiem soat: Chat thi phai co, khong Chat thi xoa.
+  // Dua ma 4 so ve dung voi muc kiem soat: Chat / Manh thi phai co, Thuong thi xoa.
   // Tra ma moi (ro) neu vua sinh, de hien cho QTV dung mot lan.
   syncVerifyCode(event: Event): string | null {
-    if (event.controlLevel !== 'TIGHT') {
+    if (!needsSecretCode(event.controlLevel)) {
       event.verifyCodeHash = null;
       return null;
     }

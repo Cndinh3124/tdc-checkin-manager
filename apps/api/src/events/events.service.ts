@@ -18,7 +18,7 @@ import {
 import { ControlLevel, Event, EventStatus, FacultyViewMode } from './entities/event.entity';
 import { EventFacultyView } from './entities/event-faculty-view.entity';
 import { QrPurpose } from './entities/event-qr-token.entity';
-import { assertValidDrl, assertValidGeo, assertValidSchedule, hasCheckinStarted } from './event-rules';
+import { assertStrongHasGeo, assertValidDrl, assertValidGeo, assertValidSchedule, hasCheckinStarted, needsCheckoutCode, needsSecretCode } from './event-rules';
 import { EventQr, QrService } from './qr.service';
 import { QrRenderService } from './qr-render.service';
 
@@ -39,6 +39,8 @@ interface EventInput {
   drlPoints: number | null;
   controlLevel: ControlLevel;
   requireCheckout: boolean;
+  samCode: string | null;
+  samName: string | null;
 }
 
 // verifyCode chi co khi vua sinh / xoay: hien cho QTV dung mot lan (DB chi luu hash)
@@ -233,6 +235,8 @@ export class EventsService {
       drlPoints: src.drlPoints,
       controlLevel: src.controlLevel,
       requireCheckout: src.requireCheckout,
+      samCode: src.samCode,
+      samName: src.samName,
     };
     assertValidSchedule(input);
     return this.insertEvent(actor, src.unitId, input, 'EVENT_DUPLICATE', { sourceEventId: id });
@@ -360,8 +364,8 @@ export class EventsService {
     const verifyCode = await this.ds.transaction(async (m) => {
       const e = await this.lockScoped(m, actor, id);
       this.assertQrChangeable(e);
-      if (e.controlLevel !== 'TIGHT') {
-        throw Err.conflict('NOT_TIGHT', 'Chỉ sự kiện mức kiểm soát "Chặt" mới có mã 4 số.');
+      if (!needsSecretCode(e.controlLevel)) {
+        throw Err.conflict('NOT_TIGHT', 'Chỉ sự kiện mức kiểm soát "Chặt" hoặc "Mạnh" mới có mã 4 số.');
       }
       const code = this.qr.rotateVerifyCode(e);
       await m.save(e);
@@ -463,13 +467,17 @@ export class EventsService {
     if (dto.controlLevel !== undefined) e.controlLevel = dto.controlLevel;
     if (dto.requireCheckout !== undefined) e.requireCheckout = dto.requireCheckout;
     this.applyControl(e, dto.requireCheckout);
+    if (dto.samCode !== undefined) e.samCode = dto.samCode || null;
+    if (dto.samName !== undefined) e.samName = dto.samName || null;
+    // [NV] 5.2: muc Manh can toa do; kiem tra SAU khi da gop ca muc kiem soat lan toa do moi
+    assertStrongHasGeo(e.controlLevel, e.latitude, e.longitude, e.radiusM);
   }
 
-  // [NV] 5.2: muc Chat bat buoc co diem danh ra
+  // [NV] 5.2: muc Chat / Manh bat buoc co diem danh ra
   private applyControl(e: { controlLevel: ControlLevel; requireCheckout: boolean }, requested?: boolean): void {
-    if (e.controlLevel !== 'TIGHT') return;
+    if (!needsCheckoutCode(e.controlLevel)) return;
     if (requested === false) {
-      throw Err.bad('TIGHT_REQUIRES_CHECKOUT', 'Mức kiểm soát "Chặt" bắt buộc có điểm danh ra.');
+      throw Err.bad('TIGHT_REQUIRES_CHECKOUT', 'Mức kiểm soát "Chặt" và "Mạnh" bắt buộc có điểm danh ra.');
     }
     e.requireCheckout = true;
   }
@@ -495,6 +503,7 @@ export class EventsService {
     const geo = { latitude: dto.latitude ?? null, longitude: dto.longitude ?? null, radiusM: dto.radiusM ?? null };
     this.completeGeo(geo);
     assertValidGeo(geo.latitude, geo.longitude, geo.radiusM);
+    assertStrongHasGeo(controlLevel, geo.latitude, geo.longitude, geo.radiusM);
 
     const times = {
       startAt: dto.startAt,
@@ -514,6 +523,8 @@ export class EventsService {
       hasDrl: dto.hasDrl,
       drlPoints,
       ...control,
+      samCode: dto.samCode || null,
+      samName: dto.samName || null,
     };
   }
 

@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
 import { login, makeUser, Session } from './helpers';
-import { as, checkinAs, createTestApp, openEvent, runWorker, setupWorld, World } from './public-helpers';
+import { as, at, checkinAs, createTestApp, openEvent, runWorker, setupWorld, World } from './public-helpers';
 
 describe('Xuat Excel diem danh theo su kien', () => {
   let app: INestApplication;
@@ -37,6 +37,59 @@ describe('Xuat Excel diem danh theo su kien', () => {
     return wb.getWorksheet(name)!;
   };
   const cell = (ws: ExcelJS.Worksheet, row: number, col: number) => ws.getRow(row).getCell(col).value;
+
+  it('xuat kem Ma SAM, Ten danh muc va Diem cua su kien; sua / xoa ma SAM khong can ly do', async () => {
+    const ev = await openEvent(w, { unitId: w.faculty, samCode: ' 252-01-301A-002 ', samName: 'Tham gia lễ chào cờ đầu tuần, ngày 02/03/2026' });
+    await checkinAs(w, ev.token, { mssv: '24211TM2001', fullName: 'Trần Cường' });
+    await runWorker(app);
+
+    const ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
+    const col = (name: string) => {
+      const header = ws.getRow(1);
+      for (let c = 1; c <= header.cellCount; c++) if (header.getCell(c).value === name) return c;
+      throw new Error(`khong co cot ${name}`);
+    };
+    expect(cell(ws, 2, col('Mã SAM'))).toBe('252-01-301A-002');
+    expect(cell(ws, 2, col('Tên danh mục'))).toBe('Tham gia lễ chào cờ đầu tuần, ngày 02/03/2026');
+    expect(cell(ws, 2, col('Điểm'))).toBe(3);
+
+    // sua sau khi da mo diem danh van khong doi hoi ly do (khong phai truong nhay cam)
+    const patched = await as(app, w.admin).patch(`/api/admin/events/${ev.id}`).send({ samCode: '252-01-301A-005', samName: null }).expect(200);
+    expect(patched.body.samCode).toBe('252-01-301A-005');
+    expect(patched.body.samName).toBeNull();
+  });
+
+  it('su kien chua nhap Ma SAM thi lay ma tham gia + diem cua hoat dong da gan', async () => {
+    const DAY = 86_400_000;
+    const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const year = (await as(app, w.admin).post('/api/admin/academic-years')
+      .send({ name: '2026–2027', startDate: ymd(Date.now() - 90 * DAY), endDate: ymd(Date.now() + 270 * DAY) }).expect(201)).body;
+    const act = (await as(app, w.admin).post('/api/admin/activities')
+      .send({ academicYearId: year.id, name: 'Hội thảo thử', startAt: at(5 * DAY), endAt: at(5 * DAY + 3_600_000) }).expect(201)).body;
+    const ev = await openEvent(w, { hasDrl: false, drlPoints: undefined });
+    await checkinAs(w, ev.token, { mssv: '24211TM3001', fullName: 'Phạm Dũng' });
+    await runWorker(app);
+
+    const col = (ws: ExcelJS.Worksheet, name: string) => {
+      const header = ws.getRow(1);
+      for (let c = 1; c <= header.cellCount; c++) if (header.getCell(c).value === name) return c;
+      throw new Error(`khong co cot ${name}`);
+    };
+    // chua gan hoat dong: trong
+    let ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
+    expect(cell(ws, 2, col(ws, 'Mã SAM'))).toBe('');
+
+    await as(app, w.admin).post(`/api/admin/activities/${act.id}/events`).send({ eventId: ev.id }).expect(200);
+    await w.ds.query('UPDATE activities SET sam_attend_code = ?, sam_attend_points = ? WHERE id = ?', ['TG-001', 5, act.id]);
+    ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
+    expect(cell(ws, 2, col(ws, 'Mã SAM'))).toBe('TG-001');
+    expect(cell(ws, 2, col(ws, 'Điểm'))).toBe(5);
+
+    // ma nhap tren chinh su kien luon duoc uu tien
+    await as(app, w.admin).patch(`/api/admin/events/${ev.id}`).send({ samCode: '403' }).expect(200);
+    ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
+    expect(cell(ws, 2, col(ws, 'Mã SAM'))).toBe('403');
+  });
 
   it('xuat dung cot, thu tu, tieng Viet; co sheet Thong tin; ghi nhat ky', async () => {
     const ev = await openEvent(w, { unitId: w.faculty, title: 'Chào tân sinh viên' });
@@ -81,7 +134,7 @@ describe('Xuat Excel diem danh theo su kien', () => {
     ]);
     await w.ds.query('UPDATE attendances SET user_agent = NULL WHERE id = ?', [b.attendance.id]);
     await as(app, w.admin).post(`/api/admin/events/${ev.id}/attendances`).send({
-      mssv: '24211TM7003', fullName: 'Them tay', facultyUnitId: w.faculty, checkinAt: new Date().toISOString(), reason: 'Quen quet ma',
+      mssv: '24211TM7003', fullName: 'Them tay', facultyUnitId: w.faculty, checkinAt: new Date(Date.now() + 3_600_000).toISOString(), reason: 'Quen quet ma',
     }).expect(201);
 
     const ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
@@ -93,14 +146,34 @@ describe('Xuat Excel diem danh theo su kien', () => {
     for (const k of ['Mozilla', 'AppleWebKit', 'KHTML', '127.0.0.1', '::1', '::ffff']) expect(text).not.toContain(k);
   });
 
-  it('[BM] khong xuat ma xac nhan, ma thiet bi, IP, toa do', async () => {
+  it('[BM] khong xuat ma xac nhan, ma thiet bi, IP', async () => {
     const ev = await openEvent(w, { unitId: w.faculty });
     const me = await checkinAs(w, ev.token, { mssv: '24211TM2001', fullName: 'An' });
     const ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
     const headers = (ws.getRow(1).values as unknown[]).filter(Boolean).join('|');
-    for (const k of ['Mã xác nhận', 'thiết bị', 'IP', 'Vĩ độ', 'Kinh độ', 'user']) expect(headers).not.toContain(k);
+    for (const k of ['Mã xác nhận', 'thiết bị', 'IP', 'user']) expect(headers).not.toContain(k);
     const all = JSON.stringify(ws.getSheetValues());
     expect(all).not.toContain(me.attendance.confirmCode ?? '__khong_co__');
+  });
+
+  it('xuat vi tri GPS: vi do, kinh do, sai so, khoang cach; de trong voi luot khong co GPS / them thu cong', async () => {
+    const ev = await openEvent(w, { unitId: w.faculty, latitude: 10.85, longitude: 106.77, radiusM: 500 });
+    await checkinAs(w, ev.token, { mssv: '24211TM8001', fullName: 'Co GPS', lat: 10.8518, lng: 106.77, accuracyM: 25 });
+    await as(app, w.admin).post(`/api/admin/events/${ev.id}/attendances`).send({
+      mssv: '24211TM8002', fullName: 'Them tay', facultyUnitId: w.faculty, checkinAt: new Date(Date.now() + 3_600_000).toISOString(), reason: 'Quen quet ma',
+    }).expect(201);
+
+    const ws = await sheet((await xlsx(w.admin, ev.id).expect(200)).body);
+    expect(Array.from({ length: 4 }, (_, i) => cell(ws, 1, 16 + i))).toEqual(['Vĩ độ', 'Kinh độ', 'Sai số GPS (m)', 'Khoảng cách tới sự kiện (m)']);
+    const byName = (n: string) => Array.from({ length: ws.rowCount - 1 }, (_, i) => i + 2).find((r) => cell(ws, r, 3) === n)!;
+    const gps = byName('Co GPS');
+    expect(cell(ws, gps, 16)).toBe(10.8518);
+    expect(cell(ws, gps, 17)).toBe(106.77);
+    expect(cell(ws, gps, 18)).toBe(25);
+    expect(cell(ws, gps, 19)).toBeGreaterThan(190); // ~200m
+    expect(cell(ws, gps, 19)).toBeLessThan(210);
+    const manual = byName('Them tay');
+    for (const c of [16, 17, 18, 19]) expect(cell(ws, manual, c) ?? null).toBeNull();
   });
 
   it('[BM] o bat dau bang = + - @ bi vo hieu hoa (formula injection)', async () => {

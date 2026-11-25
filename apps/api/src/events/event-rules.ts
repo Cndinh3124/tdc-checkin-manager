@@ -44,6 +44,28 @@ export function assertValidDrl(hasDrl: boolean, points: number | null): void {
   }
 }
 
+// [NV] 5.2: su kien co ma 4 so doc tai cho (BTC doc, sinh vien nhap): muc Ma 4 so (CODE), Chat, Manh
+export function needsSecretCode(level: Event['controlLevel']): boolean {
+  return level === 'CODE' || level === 'TIGHT' || level === 'STRONG';
+}
+
+// ma 4 so nhap ngay luc diem danh VAO: muc Ma 4 so (CODE) va Manh
+export function needsEntryCode(level: Event['controlLevel']): boolean {
+  return level === 'CODE' || level === 'STRONG';
+}
+
+// ma 4 so nhap luc diem danh RA, dong thoi bat buoc co diem danh ra: muc Chat va Manh (CODE khong ep diem danh ra)
+export function needsCheckoutCode(level: Event['controlLevel']): boolean {
+  return level === 'TIGHT' || level === 'STRONG';
+}
+
+// [NV] 5.2: muc Manh = "ma QR dinh vi": su kien phai co toa do + ban kinh de GPS chan diem danh tu xa
+export function assertStrongHasGeo(level: Event['controlLevel'], lat: number | null, lng: number | null, radius: number | null): void {
+  if (level === 'STRONG' && (lat === null || lng === null || radius === null)) {
+    throw Err.bad('STRONG_REQUIRES_GEO', 'Mức kiểm soát "Mạnh" bắt buộc nhập vị trí (vĩ độ, kinh độ, bán kính) của sự kiện.');
+  }
+}
+
 // toa do + ban kinh: co du ca ba hoac khong co gi
 export function assertValidGeo(lat: number | null, lng: number | null, radius: number | null): void {
   const set = [lat, lng, radius].filter((v) => v !== null).length;

@@ -78,13 +78,13 @@ export function QrPanel({ ev, verifyCode, onVerifyCode }: Props) {
       </div>
       {!qr && <p>Đang tải…</p>}
 
-      {ev.controlLevel === 'TIGHT' && (
+      {ev.controlLevel !== 'NORMAL' && (
         <div className="card">
           <h2>Mã xác nhận 4 số</h2>
           {verifyCode ? (
             <div className="notice">Mã hiện tại: <b className="mono" style={{ fontSize: 22 }}>{verifyCode}</b> — chỉ hiện một lần, hãy ghi lại để đọc cho sinh viên tại chỗ.</div>
           ) : (
-            <p className="sub">Sinh viên nhập mã này ở bước điểm danh ra. Hệ thống chỉ lưu giá trị mã hóa nên không xem lại được mã cũ; quên mã thì đổi mã mới.</p>
+            <p className="sub">{ev.controlLevel === 'STRONG' ? 'Sinh viên nhập mã này ở cả bước điểm danh vào và điểm danh ra.' : ev.controlLevel === 'CODE' ? 'Sinh viên nhập mã này ngay lúc điểm danh vào.' : 'Sinh viên nhập mã này ở bước điểm danh ra.'} Hệ thống chỉ lưu giá trị mã hóa nên không xem lại được mã cũ; quên mã thì đổi mã mới.</p>
           )}
           <button className="btn" onClick={() => setDialog('code')}>Đổi mã 4 số</button>
         </div>

@@ -93,6 +93,8 @@ export interface CheckinInput {
   lat?: number;
   lng?: number;
   accuracyM?: number;
+  fingerprint?: string;
+  verifyCode?: string; // muc Manh: ma 4 so luc diem danh vao
 }
 
 export const checkin = (input: CheckinInput) => call<{ attendance: Ticket }>('POST', '/checkin', input);
@@ -168,3 +170,41 @@ export interface HistoryItem {
 }
 
 export const myHistory = () => call<{ items: HistoryItem[]; proxyWarning?: boolean; duesWarning?: string | null }>('GET', '/me/history');
+
+// ---------- dau van tay trinh duyet ----------
+
+// Cau hinh may khong doi khi mo tab an danh / xoa cookie. Server chi dung de nhan ra "cung dien thoai", khong luu ban goc.
+async function sha256Hex(text: string): Promise<string> {
+  if (globalThis.crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf), (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  // http thuong khong co crypto.subtle: bam don gian (FNV-1a), du de so khop
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0').repeat(2);
+}
+
+function gpuName(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl && ext ? `${gl.getParameter(ext.UNMASKED_VENDOR_WEBGL)}|${gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)}` : '';
+  } catch {
+    return '';
+  }
+}
+
+export async function deviceFingerprint(): Promise<string | undefined> {
+  try {
+    const n = navigator as Navigator & { deviceMemory?: number };
+    const parts = [
+      n.platform, n.hardwareConcurrency, n.deviceMemory, n.maxTouchPoints, n.language,
+      screen.width, screen.height, screen.colorDepth, window.devicePixelRatio,
+      Intl.DateTimeFormat().resolvedOptions().timeZone, gpuName(),
+    ];
+    return await sha256Hex(parts.join('~'));
+  } catch {
+    return undefined; // khong lay duoc -> server tu choi (fingerprint bat buoc), nguoi dung duoc nhac tai lai trang
+  }
+}

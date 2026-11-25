@@ -35,6 +35,10 @@ import { AddAttendance1793600000000 } from './migrations/1793600000000-add-atten
 import { AddAppeals1793700000000 } from './migrations/1793700000000-add-appeals';
 import { StudentProfileLock1793900000000 } from './migrations/1793900000000-student-profile-lock';
 import { AddDuesUnpaid1794000000000 } from './migrations/1794000000000-add-dues-unpaid';
+import { DeviceFingerprintIndex1794100000000 } from './migrations/1794100000000-device-fingerprint-index';
+import { ActivityParticipationSam1794200000000 } from './migrations/1794200000000-activity-participation-sam';
+import { ActivitySamPoints1794300000000 } from './migrations/1794300000000-activity-sam-points';
+import { EventSam1794400000000 } from './migrations/1794400000000-event-sam';
 import { DuesUnpaid } from '../dues/dues-unpaid.entity';
 
 export const ENTITIES = [
@@ -45,7 +49,10 @@ export const ENTITIES = [
 ];
 export const MIGRATIONS = [
   InitSchema1793495899423, AddEvents1793500640024, AddEventFacultyView1793501916085, EventFacultyViewMode1793502499621,
-  AddAttendance1793600000000, AddAppeals1793700000000, AddActivities1793800000000, StudentProfileLock1793900000000, AddDuesUnpaid1794000000000,
+  AddAttendance1793600000000, AddAppeals1793700000000, AddActivities1793800000000, StudentProfileLock1793900000000, AddDuesUnpaid1794000000000, DeviceFingerprintIndex1794100000000,
+  ActivityParticipationSam1794200000000,
+  ActivitySamPoints1794300000000,
+  EventSam1794400000000,
 ];
 
 export function buildDbOptions(env: AppEnv): DataSourceOptions {

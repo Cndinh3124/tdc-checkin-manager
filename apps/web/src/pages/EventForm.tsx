@@ -11,12 +11,25 @@ interface FormState {
   unitId: string; title: string; description: string; locationName: string; startAt: string; endAt: string;
   checkinOpenAt: string; checkinCloseAt: string; graceMinutes: string;
   hasDrl: boolean; drlPoints: string; controlLevel: string; requireCheckout: boolean;
+  samCode: string; samName: string;
 }
+
+// hinh thuc diem danh = (muc kiem soat, co diem danh ra): chon mot, khong con o tick "Yeu cau diem danh ra" rieng
+const MODES: Record<string, { level: string; out: boolean }> = {
+  IN: { level: 'NORMAL', out: false },
+  IN_CODE: { level: 'CODE', out: false },
+  IN_OUT: { level: 'NORMAL', out: true },
+  TIGHT: { level: 'TIGHT', out: true },
+  STRONG: { level: 'STRONG', out: true },
+};
+const modeOf = (level: string, out: boolean): string =>
+  level === 'NORMAL' ? (out ? 'IN_OUT' : 'IN') : level === 'CODE' ? 'IN_CODE' : level;
 
 const BLANK: FormState = {
   unitId: '', title: '', description: '', locationName: '', startAt: '', endAt: '',
   checkinOpenAt: '', checkinCloseAt: '', graceMinutes: '',
   hasDrl: false, drlPoints: '3', controlLevel: 'NORMAL', requireCheckout: false,
+  samCode: '', samName: '',
 };
 
 const toForm = (e: EventItem): FormState => ({
@@ -25,6 +38,7 @@ const toForm = (e: EventItem): FormState => ({
   checkinOpenAt: toLocalInput(e.checkinOpenAt), checkinCloseAt: toLocalInput(e.checkinCloseAt),
   graceMinutes: String(e.graceMinutes), hasDrl: e.hasDrl, drlPoints: String(e.drlPoints ?? 3),
   controlLevel: e.controlLevel, requireCheckout: e.requireCheckout,
+  samCode: e.samCode ?? '', samName: e.samName ?? '',
 });
 
 const toGeo = (e: EventItem): Geo =>
@@ -63,9 +77,10 @@ export function EventForm() {
   }, [id]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((s) => ({ ...s, [k]: v }));
-  // [NV] 5.2: muc Chat bat buoc diem danh ra (QR ra + ma 4 so) nen tu bat va khoa o nay
-  const forcedOut = f.controlLevel === 'TIGHT';
+  // [NV] 5.2: muc Chat / Manh luon co diem danh ra (QR ra + ma 4 so); muc Ma 4 so chi can ma luc vao
+  const forcedOut = f.controlLevel === 'TIGHT' || f.controlLevel === 'STRONG';
   const requireCheckout = forcedOut || f.requireCheckout;
+  const pickMode = (m: string) => setF((s) => ({ ...s, controlLevel: MODES[m].level, requireCheckout: MODES[m].out }));
 
   // bat dau diem danh roi thi sua nhay cam can ly do - khop dieu kien o API (hasCheckinStarted)
   const started = orig !== null && (['CHECKIN_OPEN', 'CHECKIN_CLOSED', 'REVIEWING', 'FINALIZED'].includes(orig.status)
@@ -78,6 +93,8 @@ export function EventForm() {
     };
     if (f.unitId) body.unitId = f.unitId;
     if (f.description) body.description = f.description;
+    if (f.samCode.trim()) body.samCode = f.samCode.trim();
+    if (f.samName.trim()) body.samName = f.samName.trim();
     if (f.locationName) body.locationName = f.locationName;
     const g = geoPayload(geo);
     if (g.latitude !== null) Object.assign(body, g);
@@ -105,6 +122,8 @@ export function EventForm() {
       b.hasDrl = f.hasDrl;
       b.drlPoints = f.hasDrl ? Number(f.drlPoints) : null;
     }
+    if (f.samCode.trim() !== (o.samCode ?? '')) b.samCode = f.samCode.trim() === '' ? null : f.samCode.trim();
+    if (f.samName.trim() !== (o.samName ?? '')) b.samName = f.samName.trim() === '' ? null : f.samName.trim();
     if (f.controlLevel !== o.controlLevel) b.controlLevel = f.controlLevel;
     if (requireCheckout !== o.requireCheckout) b.requireCheckout = requireCheckout;
     return b;
@@ -114,6 +133,7 @@ export function EventForm() {
     e.preventDefault();
     const gErr = geoError(geo);
     if (gErr) return setError(gErr);
+    if (f.controlLevel === 'STRONG' && geo.latitude.trim() === '') return setError('Mức kiểm soát "Mạnh" bắt buộc nhập vị trí (vĩ độ, kinh độ, bán kính) của sự kiện.');
     setBusy(true);
     setError('');
     try {
@@ -207,18 +227,27 @@ export function EventForm() {
           </label>
         )}
         <label className="field">
-          <span>Mức kiểm soát</span>
-          <select value={f.controlLevel} onChange={(e) => set('controlLevel', e.target.value)}>
-            <option value="NORMAL">Thường — QR điểm danh vào, hệ thống gắn cờ lượt bất thường</option>
-            <option value="TIGHT">Chặt — thêm QR điểm danh ra và mã 4 số đọc tại chỗ</option>
-          </select>
-          {!editing && f.hasDrl && Number(f.drlPoints) >= 5 && f.controlLevel === 'NORMAL' && (
-            <small className="hint">Sự kiện từ 5 điểm trở lên nên dùng mức Chặt.</small>
-          )}
+          <span>Mã SAM (tuỳ chọn)</span>
+          <input maxLength={40} placeholder="Ví dụ 252-01-301A-002" value={f.samCode} onChange={(e) => set('samCode', e.target.value)} />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={requireCheckout} disabled={forcedOut} onChange={(e) => set('requireCheckout', e.target.checked)} />
-          Yêu cầu điểm danh ra{forcedOut && ' (bắt buộc với mức Chặt)'}
+        <label className="field">
+          <span>Tên danh mục SAM (tuỳ chọn)</span>
+          <input maxLength={300} placeholder="Ví dụ Tham gia lễ chào cờ đầu tuần, ngày 02/03/2026" value={f.samName} onChange={(e) => set('samName', e.target.value)} />
+          <small className="hint">Chỉ để biết sự kiện thuộc ID nào trong SAM. Mã, tên danh mục và điểm sự kiện được xuất kèm file điểm danh để nhập vào SAM.</small>
+        </label>
+        <label className="field">
+          <span>Hình thức điểm danh</span>
+          <select value={modeOf(f.controlLevel, requireCheckout)} onChange={(e) => pickMode(e.target.value)}>
+            <option value="IN">Chỉ điểm danh vào — quét QR, hệ thống gắn cờ lượt bất thường</option>
+            <option value="IN_CODE">Điểm danh vào + mã 4 số — nhập mã ban tổ chức đọc tại chỗ ngay lúc điểm danh vào</option>
+            <option value="IN_OUT">Điểm danh vào + điểm danh ra — quét QR vào và QR ra</option>
+            <option value="TIGHT">Chặt — vào + ra, mã 4 số nhập lúc điểm danh ra</option>
+            <option value="STRONG">Mạnh — Chặt + vị trí GPS bắt buộc + mã 4 số cả lúc vào</option>
+          </select>
+          {f.controlLevel === 'STRONG' && <small className="hint">Mức Mạnh bắt buộc nhập vị trí và bán kính của sự kiện (phần Vị trí bên dưới). Sinh viên phải ở trong bán kính và nhập mã 4 số do ban tổ chức đọc tại chỗ mới điểm danh được.</small>}
+          {!editing && f.hasDrl && Number(f.drlPoints) >= 5 && f.controlLevel === 'NORMAL' && (
+            <small className="hint">Sự kiện từ 5 điểm trở lên nên dùng hình thức Chặt.</small>
+          )}
         </label>
         {editing && orig && orig.status !== 'DRAFT' && (
           <label className="field">

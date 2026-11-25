@@ -333,6 +333,42 @@ describe('Diem danh cong khai - vao', () => {
       await request(app.getHttpServer()).post('/api/public/checkin').set('X-Device-Token', 'gia.mao').send(checkinBody(w, ev.token)).expect(201);
     });
 
+    it('chan diem danh ho: cung fingerprint + IP, doi cookie (tab an danh) -> 409 SHARED_PHONE, khong ghi them luot', async () => {
+      const ev = await openEvent(w);
+      const fp = { fingerprint: 'may-cua-an-0123456789' };
+      await checkinAs(w, ev.token, fp);
+      const incognito = await deviceCookie(w.app, ev.token); // cookie moi, nhu tab an danh
+      const res = await postCheckin(app, incognito, checkinBody(w, ev.token, fp)).expect(409);
+      expect(res.body.code).toBe('SHARED_PHONE');
+      expect(res.body.attendance).toBeUndefined(); // khong lo luot cua nguoi khac
+      expect(await rows()).toBe(1);
+      expect((await counters(ev.id)).checkinCount).toBe(1);
+    });
+
+    it('[BM] thieu fingerprint hoac sai dinh dang -> 400, khong ghi luot (khong the lach bang cach xoa truong)', async () => {
+      const ev = await openEvent(w);
+      const cookie = await deviceCookie(app, ev.token);
+      const noFp: Record<string, unknown> = checkinBody(w, ev.token);
+      delete noFp.fingerprint;
+      await postCheckin(app, cookie, noFp).expect(400);
+      await postCheckin(app, cookie, checkinBody(w, ev.token, { fingerprint: '' })).expect(400);
+      await postCheckin(app, cookie, checkinBody(w, ev.token, { fingerprint: 'x'.repeat(200) })).expect(400);
+      expect(await rows()).toBe(0);
+    });
+
+    it('chan diem danh ho: fingerprint khac -> qua; su kien khac -> qua; luot cu bi huy -> qua', async () => {
+      const ev = await openEvent(w);
+      const other = await openEvent(w);
+      const fp = { fingerprint: 'may-cua-binh-0123456789' };
+      const first = await checkinAs(w, ev.token, fp);
+      await checkinAs(w, ev.token, { fingerprint: 'may-khac-0123456789' });
+      await checkinAs(w, other.token, fp);
+      expect(await rows()).toBe(3);
+      await w.ds.query('UPDATE attendances SET voided_at = NOW(3), void_reason = ? WHERE id = ?', ['diem danh ho', first.attendance.id]);
+      await checkinAs(w, ev.token, fp);
+      expect(await rows()).toBe(4);
+    });
+
     it('[BM] chong CSRF: Origin la trang khac -> 403 BAD_ORIGIN; dung Origin cua trang diem danh -> qua', async () => {
       const ev = await openEvent(w);
       const cookie = await deviceCookie(app, ev.token);

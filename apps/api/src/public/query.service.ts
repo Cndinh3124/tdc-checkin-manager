@@ -2,7 +2,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { checkinState } from '../events/event-rules';
+import { checkinState, needsCheckoutCode, needsEntryCode } from '../events/event-rules';
 import { Event } from '../events/entities/event.entity';
 import { Unit } from '../units/entities/unit.entity';
 import { Attendance } from './entities/attendance.entity';
@@ -62,7 +62,7 @@ export class QueryService {
       event: toPublicEvent(event),
       purpose,
       state,
-      verifyCodeRequired: purpose === 'CHECKOUT' && event.controlLevel === 'TIGHT',
+      verifyCodeRequired: purpose === 'CHECKOUT' ? needsCheckoutCode(event.controlLevel) : needsEntryCode(event.controlLevel),
       appeal: await this.appealInfo(event),
       mssvRegex: (await this.lookup.mssvRegex()).source,
       attendance: mine ? this.lookup.toView(mine, state) : null,

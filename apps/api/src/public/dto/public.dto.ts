@@ -44,8 +44,14 @@ export class CheckinDto {
   @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) @Max(100000)
   accuracyM?: number;
 
-  @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]{8,128}$/)
-  fingerprint?: string;
+  // bat buoc khi su kien muc Manh (kiem tra o service)
+  @IsOptional() @IsString() @Matches(/^\d{4}$/, { message: 'Mã xác nhận gồm đúng 4 chữ số.' })
+  verifyCode?: string;
+
+  // [BM] bat buoc: thieu thi khong the doi chieu "cung dien thoai" nen khong cho diem danh (khong bo qua kiem tra)
+  @IsString({ message: 'Không xác định được thiết bị, vui lòng tải lại trang.' })
+  @Matches(/^[A-Za-z0-9_-]{8,128}$/, { message: 'Không xác định được thiết bị, vui lòng tải lại trang.' })
+  fingerprint: string;
 }
 
 export class CheckoutDto {

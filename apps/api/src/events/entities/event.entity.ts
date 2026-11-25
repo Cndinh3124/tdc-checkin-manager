@@ -7,9 +7,12 @@ import { Unit } from '../../units/entities/unit.entity';
 
 export type EventStatus =
   | 'DRAFT' | 'PUBLISHED' | 'CHECKIN_OPEN' | 'CHECKIN_CLOSED' | 'REVIEWING' | 'FINALIZED' | 'CANCELLED';
-// NORMAL = Thuong, TIGHT = Chat; Nghiem ngat de phien ban sau - dac ta 5.2
+// NORMAL = Thuong, TIGHT = Chat (diem danh ra + ma 4 so khi ra), STRONG = Manh (Chat + bat buoc toa do GPS
+// + ma 4 so ca luc diem danh vao) - dac ta 5.2
 export type FacultyViewMode = 'NONE' | 'ALL' | 'SELECTED';
-export type ControlLevel = 'NORMAL' | 'TIGHT';
+// NORMAL = chi diem danh vao (tuy chon them diem danh ra, khong ma); CODE = diem danh vao + ma 4 so ngay luc vao;
+// TIGHT / STRONG: xem event-rules
+export type ControlLevel = 'NORMAL' | 'CODE' | 'TIGHT' | 'STRONG';
 
 const decimal = { to: (v: number | null) => v, from: (v: string | null) => (v === null ? null : Number(v)) };
 
@@ -74,6 +77,14 @@ export class Event {
 
   @Column({ name: 'require_checkout', type: 'boolean', default: false })
   requireCheckout: boolean;
+
+  // [NV] ma SAM + ten danh muc trong phan mem diem ren luyen (vi du 252-01-301A-002): chi la nhan de biet su kien thuoc ID nao,
+  // xuat kem file diem danh cung voi diem (drl_points) de nhap vao SAM. Khong bat buoc, khong rang buoc cu phap.
+  @Column({ name: 'sam_code', type: 'varchar', length: 40, nullable: true })
+  samCode: string | null;
+
+  @Column({ name: 'sam_name', type: 'varchar', length: 300, nullable: true })
+  samName: string | null;
 
   // [BM] chi luu hash cua ma 4 so (muc Chat), khong tra ra ngoai
   @Column({ name: 'verify_code_hash', type: 'char', length: 64, nullable: true })

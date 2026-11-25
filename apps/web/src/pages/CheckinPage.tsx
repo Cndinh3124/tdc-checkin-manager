@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { DuesAlert, fmt, ProxyAlert } from '../format';
 import {
   AppealType, checkin, checkout, editTicket, Faculty, getPosition, loadFaculties, loadToken, myAppeals, MyAppeal, Position, PublicError,
-  sendAppeal, Ticket, TokenInfo, uuid4,
+  deviceFingerprint, sendAppeal, Ticket, TokenInfo, uuid4,
 } from '../publicApi';
 
 const STATE_TEXT: Record<Exclude<TokenInfo['state'], 'OPEN'>, (i: TokenInfo) => string> = {
@@ -81,6 +81,7 @@ function CheckinFlow(p: { token: string; info: TokenInfo; faculties: Faculty[]; 
   const { info, ticket } = p;
   const pre = info.prefill;
   const [f, setF] = useState({ mssv: pre?.mssv ?? '', fullName: pre?.fullName ?? '', facultyUnitId: pre?.facultyUnitId ?? '', email: pre?.email ?? '' });
+  const [code, setCode] = useState(''); // muc Manh: ma 4 so do BTC doc tai cho
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -111,12 +112,21 @@ function CheckinFlow(p: { token: string; info: TokenInfo; faculties: Faculty[]; 
       const res = await checkin({
         token: p.token, idempotencyKey: key.current, mssv: f.mssv.trim().toUpperCase(), fullName: f.fullName,
         facultyUnitId: f.facultyUnitId, ...(f.email.trim() ? { email: f.email.trim() } : {}), ...pos,
+        fingerprint: await deviceFingerprint(),
+        ...(info.verifyCodeRequired ? { verifyCode: code } : {}),
       });
       p.setTicket(res.attendance);
     } catch (err) {
       const e = err as PublicError;
       // thiet bi nay da diem danh roi: hien ve cu
       if (e.body?.attendance) return p.setTicket(e.body.attendance);
+      // ma 4 so sai / thieu: quay lai form de nhap lai, server tra attemptsLeft
+      if (e.code?.startsWith('VERIFY_CODE')) {
+        const left = e.body?.attemptsLeft;
+        setError(left === undefined ? e.message : `${e.message} Còn ${left} lần thử.`);
+        setStep('form');
+        return;
+      }
       setError(e.message);
     } finally {
       setBusy(false);
@@ -163,6 +173,12 @@ function CheckinFlow(p: { token: string; info: TokenInfo; faculties: Faculty[]; 
         <span>Email (không bắt buộc)</span>
         <input type="email" maxLength={150} autoComplete="email" value={f.email} onChange={(e) => set('email', e.target.value)} />
       </label>
+      {info.verifyCodeRequired && (
+        <label className="field">
+          <span>Mã 4 số do ban tổ chức đọc tại chỗ</span>
+          <input className="mono" required inputMode="numeric" pattern="\d{4}" maxLength={4} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+        </label>
+      )}
       <button className="btn primary pub-btn">Tiếp tục</button>
       <p className="sub" style={{ margin: '14px 0 0', fontSize: 13 }}>
         Thông tin (MSSV, họ tên, khoa{info.event.requiresGps ? ', vị trí' : ''}, thiết bị) dùng để xác nhận tham gia và cộng điểm rèn luyện.

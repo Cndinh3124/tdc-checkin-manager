@@ -68,11 +68,18 @@ export class CreateEventDto {
   drlPoints?: number;
 
   // bo trong: DRL >= 5 thi de xuat Chat - dac ta 5.2
-  @IsOptional() @IsIn(['NORMAL', 'TIGHT'], { message: 'Mức kiểm soát không hợp lệ' })
+  @IsOptional() @IsIn(['NORMAL', 'CODE', 'TIGHT', 'STRONG'], { message: 'Mức kiểm soát không hợp lệ' })
   controlLevel?: ControlLevel;
 
   @IsOptional() @IsBoolean()
   requireCheckout?: boolean;
+
+  // [NV] ma SAM + ten danh muc, khong bat buoc
+  @IsOptional() @Transform(line) @IsString() @MaxLength(40, { message: 'Mã SAM tối đa 40 ký tự' })
+  samCode?: string | null;
+
+  @IsOptional() @Transform(line) @IsString() @MaxLength(300, { message: 'Tên danh mục tối đa 300 ký tự' })
+  samName?: string | null;
 }
 
 // Sua mot phan. null = xoa gia tri (chi ap dung cho mo ta, dia diem, toa do).
@@ -116,11 +123,18 @@ export class UpdateEventDto {
   @IsOptional() @IsInt({ message: 'Điểm rèn luyện phải là số nguyên từ 1 đến 10' }) @Min(1, { message: 'Điểm rèn luyện từ 1 đến 10' }) @Max(10, { message: 'Điểm rèn luyện từ 1 đến 10' })
   drlPoints?: number | null;
 
-  @OptionalNotNull() @IsIn(['NORMAL', 'TIGHT'], { message: 'Mức kiểm soát không hợp lệ' })
+  @OptionalNotNull() @IsIn(['NORMAL', 'CODE', 'TIGHT', 'STRONG'], { message: 'Mức kiểm soát không hợp lệ' })
   controlLevel?: ControlLevel;
 
   @OptionalNotNull() @IsBoolean()
   requireCheckout?: boolean;
+
+  // null / rong = xoa. Khong nhay cam: sua luc nao cung duoc, khong can ly do
+  @IsOptional() @Transform(line) @IsString() @MaxLength(40, { message: 'Mã SAM tối đa 40 ký tự' })
+  samCode?: string | null;
+
+  @IsOptional() @Transform(line) @IsString() @MaxLength(300, { message: 'Tên danh mục tối đa 300 ký tự' })
+  samName?: string | null;
 
   // bat buoc khi da mo diem danh ma sua gio / toa do / DRL - dac ta 3.7
   @OptionalNotNull() @Transform(line) @IsString() @Length(3, 500, { message: 'Lý do từ 3 đến 500 ký tự' })
@@ -201,6 +215,8 @@ export interface EventDto {
   drlPoints: number | null;
   controlLevel: ControlLevel;
   requireCheckout: boolean;
+  samCode: string | null;
+  samName: string | null;
   hasVerifyCode: boolean;
   facultyViewMode: FacultyViewMode;
   // cac khoa duoc chon (mode SELECTED); null = khong co quyen xem danh sach nay hoac danh sach chua nap (dang list)
@@ -238,6 +254,8 @@ export function toEventDto(
     drlPoints: e.drlPoints,
     controlLevel: e.controlLevel,
     requireCheckout: e.requireCheckout,
+    samCode: e.samCode,
+    samName: e.samName,
     hasVerifyCode: e.verifyCodeHash !== null,
     facultyViewMode: e.facultyViewMode,
     facultyViewUnitIds,
@@ -271,6 +289,8 @@ export function eventAuditView(e: Event) {
     drlPoints: e.drlPoints,
     controlLevel: e.controlLevel,
     requireCheckout: e.requireCheckout,
+    samCode: e.samCode,
+    samName: e.samName,
     facultyViewMode: e.facultyViewMode,
     status: e.status,
     archivedAt: e.archivedAt,

@@ -1,7 +1,7 @@
 // Test worker gan co (5.3), bang dem truc tiep, va cac ham thuan cua luat gan co
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { findBurst, haversineM, isSimilar, levenshtein, normalizeMssv, normalizeName } from '../src/public/flag-rules';
 import { FlagWorker } from '../src/public/flag.worker';
 import { SettingsService } from '../src/settings/settings.service';
@@ -27,6 +27,14 @@ describe('Luat gan co chay nen', () => {
   const patch = (cookie: string, id: string, body: object) =>
     request(app.getHttpServer()).patch(`/api/public/attendances/${id}`).set('Cookie', cookie).send({ idempotencyKey: randomUUID(), ...body });
   const flags = (id: string) => flagsOf(w.ds, id);
+  // Diem danh that bi chan khi cung fingerprint + IP; BURST chi con xay ra khi cac luot toi cung luc (dua nhau qua buoc chan).
+  // Nen test dua fingerprint chung vao thang DB sau khi diem danh bang fingerprint rieng.
+  const shareFingerprint = (raw: string, ids: string[]) =>
+    w.ds.query(
+      `UPDATE devices SET fingerprint_hash = ? WHERE id IN (SELECT device_id FROM attendances WHERE id IN (${ids.map(() => '?').join(',')}))`,
+      [createHash('sha256').update(raw).digest('hex'), ...ids],
+    );
+  const ownFp = () => ({ fingerprint: `fp-rieng-${randomUUID()}` });
   const jobs = () => w.ds.query('SELECT id, status, attempts, run_at AS runAt FROM attendance_jobs ORDER BY id');
   const GEO = { latitude: 10.85, longitude: 106.77, radiusM: 100 };
   const IN_RADIUS = { lat: 10.85, lng: 106.77, accuracyM: 20 };
@@ -166,12 +174,15 @@ describe('Luat gan co chay nen', () => {
 
     it('BURST_SAME_FINGERPRINT: >= 3 MSSV trong 60 giay cung fingerprint + IP -> gan ca 3; chi 2 thi khong', async () => {
       const ev = await openEvent(w);
-      const fp = { fingerprint: 'fp-cung-mot-may-1234' };
-      const two = [await checkinAs(w, ev.token, fp), await checkinAs(w, ev.token, fp)];
+      const fp = 'fp-cung-mot-may-1234';
+      const two = [await checkinAs(w, ev.token, ownFp()), await checkinAs(w, ev.token, ownFp())];
+      await shareFingerprint(fp, two.map((t) => t.attendance.id));
       await runWorker(app);
       for (const t of two) expect(await flags(t.attendance.id)).toEqual([]);
-      const three = await checkinAs(w, ev.token, fp);
-      const other = await checkinAs(w, ev.token, { fingerprint: 'fp-may-khac-nhau-5678' });
+      const three = await checkinAs(w, ev.token, ownFp());
+      const other = await checkinAs(w, ev.token, ownFp());
+      await shareFingerprint(fp, [three.attendance.id]);
+      await w.ds.query('INSERT INTO attendance_jobs (attendance_id, status, run_at, attempts, created_at) VALUES (?, \'PENDING\', NOW(3), 0, NOW(3))', [three.attendance.id]);
       await runWorker(app);
       for (const t of [...two, three]) expect(await flags(t.attendance.id)).toEqual(['BURST_SAME_FINGERPRINT']);
       expect(await flags(other.attendance.id)).toEqual([]);
@@ -179,8 +190,8 @@ describe('Luat gan co chay nen', () => {
 
     it('BURST: 3 luot cach nhau hon 60 giay khong tinh; fingerprint luu dang hash, khong luu ro', async () => {
       const ev = await openEvent(w);
-      const fp = { fingerprint: 'fp-cung-mot-may-9999' };
-      const rows = [await checkinAs(w, ev.token, fp), await checkinAs(w, ev.token, fp), await checkinAs(w, ev.token, fp)];
+      const rows = [await checkinAs(w, ev.token, ownFp()), await checkinAs(w, ev.token, ownFp()), await checkinAs(w, ev.token, ownFp())];
+      await shareFingerprint('fp-cung-mot-may-9999', rows.map((r) => r.attendance.id));
       await w.ds.query('UPDATE attendances SET checkin_at = checkin_at - INTERVAL 5 MINUTE WHERE id = ?', [rows[0].attendance.id]);
       await w.ds.query('UPDATE attendances SET checkin_at = checkin_at - INTERVAL 10 MINUTE WHERE id = ?', [rows[1].attendance.id]);
       await runWorker(app);
@@ -262,10 +273,9 @@ describe('Luat gan co chay nen', () => {
 
     it('hai worker chay cung luc: moi viec chi xu ly dung 1 lan (SKIP LOCKED), moi co khong bi nhan doi', async () => {
       const ev = await openEvent(w);
-      const fp = { fingerprint: 'fp-cung-mot-may-0000' };
       await Promise.all(Array.from({ length: 40 }, async () => {
         const cookie = await deviceCookie(app, ev.token);
-        await postCheckin(app, cookie, checkinBody(w, ev.token, fp)).expect(201);
+        await postCheckin(app, cookie, checkinBody(w, ev.token, ownFp())).expect(201);
       }));
       const worker = app.get(FlagWorker);
       const done = await Promise.all([worker.drain(), worker.drain(), worker.drain()]);

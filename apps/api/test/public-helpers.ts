@@ -42,7 +42,7 @@ export async function setupWorld(app: INestApplication): Promise<World> {
 
 // Tao su kien (muc Thuong, hoac Chat neu muon) roi bam mo diem danh. drlPoints >= 5 thi mac dinh Chat.
 export async function openEvent(w: World, o: Record<string, unknown> = {}): Promise<PubEvent> {
-  const tight = o.controlLevel === 'TIGHT';
+  const tight = o.controlLevel === 'TIGHT' || o.controlLevel === 'STRONG'; // Manh cung bat buoc diem danh ra
   const created = (
     await as(w.app, w.admin)
       .post('/api/admin/events')
@@ -67,7 +67,9 @@ export const nextMssv = () => `24211TM${++mssvSeq}`;
 
 export function checkinBody(w: World, token: string, o: Record<string, unknown> = {}) {
   return {
-    token, idempotencyKey: randomUUID(), mssv: nextMssv(), fullName: 'Nguyễn Văn An', facultyUnitId: w.faculty, ...o,
+    // fingerprint bat buoc; mac dinh moi lan mot may khac nhau (muon "cung may" thi truyen fingerprint co dinh)
+    token, idempotencyKey: randomUUID(), mssv: nextMssv(), fullName: 'Nguyễn Văn An', facultyUnitId: w.faculty,
+    fingerprint: randomUUID().replace(/-/g, ''), ...o,
   };
 }
 

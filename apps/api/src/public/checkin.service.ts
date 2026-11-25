@@ -4,8 +4,8 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomInt, randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { Err, isDuplicateError } from '../common/errors';
-import { CheckinState } from '../events/event-rules';
+import { appError, Err, isDuplicateError } from '../common/errors';
+import { CheckinState, needsCheckoutCode, needsEntryCode } from '../events/event-rules';
 import { Event } from '../events/entities/event.entity';
 import { Attendance } from './entities/attendance.entity';
 import { COUNTER_SLOTS } from './entities/event-counter.entity';
@@ -15,6 +15,8 @@ import { assertInsideRadius } from './geo-rule';
 import { CheckinDto, CheckoutDto } from './dto/public.dto';
 import { AttendanceView, PublicLookupService } from './public-lookup.service';
 import { PublicContext } from './public-context.service';
+import { CODE_LOCK_MS, CODE_MAX_FAILS } from './public.constants';
+import { RateLimitService } from './rate-limit.service';
 
 export interface AttendanceResult {
   created: boolean; // false = gui lai cung idempotencyKey, tra ket qua cu
@@ -78,6 +80,7 @@ export class CheckinService {
     private readonly lookup: PublicLookupService,
     private readonly devices: DeviceService,
     private readonly codes: CodeGuardService,
+    private readonly limits: RateLimitService,
   ) {}
 
   async checkin(ctx: PublicContext, dto: CheckinDto): Promise<AttendanceResult> {
@@ -95,6 +98,10 @@ export class CheckinService {
     await this.lookup.assertFaculty(dto.facultyUnitId);
     // B3b [NV] 5.3: su kien co toa do thi chan cung khi thieu GPS / sai so lon / ngoai ban kinh
     const distanceM = assertInsideRadius(event, dto);
+    // B3c [NV] 5.3: cung dien thoai (fingerprint + IP) da diem danh cho nguoi khac trong su kien nay -> tu choi
+    await this.assertNotSharedPhone(event, device, ctx, dto);
+    // B3d [NV] 5.2: muc Ma 4 so / Manh = phai nhap ma 4 so do BTC doc tai cho ngay luc diem danh vao
+    if (needsEntryCode(event.controlLevel)) await this.verifyEntryCode(event, device, dto.verifyCode, now);
     // B4: ghi (UNIQUE event_id + device_id la chot cuoi chong ghi trung)
     const row = this.buildRow(event, device, ctx, dto, mssv, now);
     row.distanceM = distanceM;
@@ -121,7 +128,7 @@ export class CheckinService {
     if (att.checkoutAt) return this.checkoutReplay(att, dto.idempotencyKey);
     // [NV] 5.3: diem danh ra cung phai co mat tai cho
     assertInsideRadius(event, dto);
-    if (event.controlLevel === 'TIGHT') await this.verifyCode(event, att, dto.verifyCode, now);
+    if (needsCheckoutCode(event.controlLevel)) await this.verifyCode(event, att, dto.verifyCode, now);
 
     const done = await withRetry(() => this.ds.transaction((m) => this.writeCheckout(m, event, att, dto.idempotencyKey, now)));
     if (!done) {
@@ -134,6 +141,24 @@ export class CheckinService {
   }
 
   // ---------- noi bo ----------
+
+  // Ma thiet bi nam trong cookie nen tab an danh / xoa cookie tao ra "may moi". Fingerprint (cau hinh may) + IP
+  // song sot qua tab an danh, nen dung de nhan ra cung mot dien thoai. Fingerprint bat buoc o DTO (khong cho bo qua
+  // bang cach xoa truong). Chi con thieu IP (khong lay duoc tu ket noi) thi khong xet duoc.
+  private async assertNotSharedPhone(e: Event, d: DeviceIdentity, ctx: PublicContext, dto: CheckinDto): Promise<void> {
+    if (!ctx.ip) return;
+    const rows = await this.ds.query(
+      `SELECT 1 FROM devices dv JOIN attendances a ON a.device_id = dv.id
+        WHERE dv.fingerprint_hash = ? AND a.event_id = ? AND a.ip = ? AND a.device_id <> ? AND a.voided_at IS NULL LIMIT 1`,
+      [this.devices.fingerprintHash(dto.fingerprint), e.id, ctx.ip, d.id],
+    );
+    if (rows.length) {
+      throw Err.conflict(
+        'SHARED_PHONE',
+        'Điện thoại này đã được dùng để điểm danh sự kiện này. Mỗi điện thoại chỉ điểm danh cho một người; nếu bạn chưa điểm danh, hãy dùng điện thoại của bạn hoặc báo ban tổ chức.',
+      );
+    }
+  }
 
   private deviceOf(ctx: PublicContext): DeviceIdentity {
     if (!ctx.device) throw Err.bad('NO_DEVICE', 'Không xác định được thiết bị.');
@@ -159,7 +184,7 @@ export class CheckinService {
   private async insertCheckin(
     m: EntityManager, e: Event, d: DeviceIdentity, row: Attendance, ctx: PublicContext, dto: CheckinDto, now: Date,
   ): Promise<void> {
-    const fp = dto.fingerprint ? this.devices.fingerprintHash(dto.fingerprint) : null;
+    const fp = this.devices.fingerprintHash(dto.fingerprint);
     await m.query(
       `INSERT INTO devices (id, first_seen_at, last_seen_at, fingerprint_hash) VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE last_seen_at = VALUES(last_seen_at),
@@ -204,6 +229,29 @@ export class CheckinService {
     const attemptsLeft = await this.codes.attemptsLeft(att.id);
     throw new HttpException(
       { statusCode: 400, code: 'VERIFY_CODE_INVALID', message: 'Mã 4 số không đúng.', attemptsLeft },
+      400,
+    );
+  }
+
+  // [BM] Ma 4 so luc diem danh VAO (muc Manh): chua co luot nen khong "lay phieu" theo luot duoc. Chan 3 lop:
+  //  1. tran chung cua su kien trong DB (nhu luc diem danh ra) - cookie thiet bi tao mien phi nen day la lop chinh;
+  //  2. toi da CODE_MAX_FAILS lan thu / thiet bi / su kien roi khoa CODE_LOCK_MS (dem trong bo nho, phieu lay TRUOC khi so sanh
+  //     nen gui song song cung khong vuot);
+  //  3. giu nguyen gioi han tan suat theo thiet bi / IP o PublicGuard.
+  private async verifyEntryCode(event: Event, device: DeviceIdentity, code: string | undefined, now: Date): Promise<void> {
+    if (!code) throw Err.bad('VERIFY_CODE_REQUIRED', 'Cần nhập mã 4 số do ban tổ chức đọc tại chỗ.');
+    await this.codes.assertEventNotPaused(event.id, now);
+    const key = `entrycode:${event.id}:${device.id}`;
+    if (this.limits.hit(key, CODE_MAX_FAILS, CODE_LOCK_MS) !== null) {
+      throw appError(429, 'CODE_LOCKED', 'Bạn đã nhập sai mã quá nhiều lần, vui lòng thử lại sau 15 phút.');
+    }
+    if (this.codes.matches(event, code)) {
+      this.limits.delete(key);
+      return;
+    }
+    await this.codes.recordEventFailure(event.id, now);
+    throw new HttpException(
+      { statusCode: 400, code: 'VERIFY_CODE_INVALID', message: 'Mã 4 số không đúng.', attemptsLeft: Math.max(0, CODE_MAX_FAILS - this.limits.count(key)) },
       400,
     );
   }

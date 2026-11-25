@@ -195,7 +195,8 @@ export function EventDetail() {
                   <tr><td>Địa điểm</td><td>{ev.locationName ?? '—'}</td></tr>
                   <tr><td>Kiểm tra vị trí</td><td>{ev.latitude === null ? 'Không yêu cầu' : `Bán kính ${ev.radiusM} m quanh điểm đã đặt`}</td></tr>
                   <tr><td>Điểm rèn luyện</td><td>{ev.hasDrl ? ev.drlPoints : 'Không cộng điểm'}</td></tr>
-                  <tr><td>Mức kiểm soát</td><td>{ev.controlLevel === 'TIGHT' ? 'Chặt (QR ra + mã 4 số)' : 'Thường'}</td></tr>
+                  <tr><td>Mã SAM</td><td>{ev.samCode ? <><span className="mono">{ev.samCode}</span>{ev.samName ? ` — ${ev.samName}` : ''}</> : 'Chưa nhập'}</td></tr>
+                  <tr><td>Hình thức điểm danh</td><td>{ev.controlLevel === 'STRONG' ? 'Mạnh (QR định vị + mã 4 số khi vào và ra)' : ev.controlLevel === 'TIGHT' ? 'Chặt (vào + ra, mã 4 số khi ra)' : ev.controlLevel === 'CODE' ? 'Vào + mã 4 số' : ev.requireCheckout ? 'Vào + ra' : 'Chỉ điểm danh vào'}</td></tr>
                   <tr><td>Điểm danh ra</td><td>{ev.requireCheckout ? 'Bắt buộc' : 'Không'}</td></tr>
                   {isSchool && ev.unit?.type === 'SCHOOL' && (
                     <tr><td>Khoa được xem</td><td>{ev.facultyViewMode === 'NONE' ? 'Không chia sẻ' : ev.facultyViewMode === 'ALL' ? 'Mọi khoa' : `${ev.facultyViewUnitIds?.length ?? 0} khoa được chọn`}</td></tr>

@@ -99,7 +99,8 @@ export class AttendancesService {
   }
 
   // [BM] xuat danh sach diem danh cua mot su kien ra Excel. Cung quyen + pham vi + bo loc voi list();
-  // khong xuat ma xac nhan / ma thiet bi / IP / toa do (cot Thiet bi la nhan trinh duyet + HDH); o chuoi qua safeCell; ghi nhat ky.
+  // khong xuat ma xac nhan / ma thiet bi / IP (cot Thiet bi la nhan trinh duyet + HDH); co vi tri GPS luc diem danh
+  // (vi do, kinh do, sai so, khoang cach toi su kien) cho nguoi duyet doi chieu; o chuoi qua safeCell; ghi nhat ky.
   async exportXlsx(actor: CurrentUser, eventId: string, q: AttendanceListQuery): Promise<Buffer> {
     const { event, qb } = await this.filtered(actor, eventId, q);
     const rows = await qb.orderBy('a.checkinAt', 'ASC').addOrderBy('a.id', 'ASC').take(EXPORT_MAX_ROWS + 1).getMany();
@@ -118,7 +119,21 @@ export class AttendancesService {
       { header: 'Thiết bị', key: 'client', width: 26 },
       { header: 'Nguồn', key: 'source', width: 12 }, { header: 'Duyệt', key: 'review', width: 12 }, { header: 'Ghi chú duyệt', key: 'note', width: 28 },
       { header: 'ĐRL', key: 'drl', width: 8 }, { header: 'Cờ nghi vấn', key: 'flags', width: 36 }, { header: 'Đã hủy', key: 'voided', width: 28 },
+      { header: 'Vĩ độ', key: 'lat', width: 12 }, { header: 'Kinh độ', key: 'lng', width: 12 },
+      { header: 'Sai số GPS (m)', key: 'acc', width: 15 }, { header: 'Khoảng cách tới sự kiện (m)', key: 'dist', width: 26 },
+      // [NV] de nhap vao SAM: ma + ten danh muc cua su kien va diem su kien cong (lay tu cau hinh su kien / QR)
+      { header: 'Mã SAM', key: 'samCode', width: 18 }, { header: 'Tên danh mục', key: 'samName', width: 44 }, { header: 'Điểm', key: 'samPoints', width: 8 },
     ];
+    // [NV] su kien chua nhap ma SAM thi lay ma tham gia + diem tham gia cua hoat dong da gan (hoat dong dau tien co ma)
+    const [viaActivity] = event.samCode
+      ? []
+      : ((await this.ds.query(
+        'SELECT a.sam_attend_code AS code, a.sam_attend_points AS points FROM activity_events ae JOIN activities a ON a.id = ae.activity_id '
+        + 'WHERE ae.event_id = ? AND a.sam_attend_code IS NOT NULL ORDER BY a.created_at, a.id LIMIT 1', [eventId],
+      )) as { code: string; points: string | null }[]);
+    const samCode = safeCell(event.samCode ?? viaActivity?.code ?? '');
+    const samName = safeCell(event.samName ?? '');
+    const samPoints = event.hasDrl ? event.drlPoints : (viaActivity?.points != null ? Number(viaActivity.points) : null);
     rows.forEach((a, i) => {
       ws.addRow({
         no: i + 1, mssv: safeCell(a.mssv), name: safeCell(a.fullName), email: safeCell(a.email ?? ''), faculty: safeCell(a.faculty?.name ?? ''),
@@ -127,17 +142,20 @@ export class AttendancesService {
         source: a.source === 'MANUAL' ? 'Thủ công' : 'Tự điểm danh', review: REVIEW_LABEL[a.reviewStatus] ?? a.reviewStatus,
         note: safeCell(a.reviewNote ?? ''), drl: a.drlAwarded, flags: (flags.get(a.id) ?? []).map((f) => FLAG_LABEL[f.code] ?? f.code).join(', '),
         voided: a.voidedAt ? safeCell(a.voidReason ? `Đã hủy: ${a.voidReason}` : 'Đã hủy') : '',
+        lat: a.lat, lng: a.lng, acc: a.gpsAccuracyM, dist: a.distanceM,
+        samCode, samName, samPoints,
       });
     });
     ws.getRow(1).font = { bold: true };
     ws.views = [{ state: 'frozen', ySplit: 1 }];
-    ws.autoFilter = { from: 'A1', to: 'O1' };
+    ws.autoFilter = { from: 'A1', to: 'V1' };
 
     const info = wb.addWorksheet('Thông tin');
     info.columns = [{ key: 'k', width: 22 }, { key: 'v', width: 50 }];
     info.addRows([
       { k: 'Sự kiện', v: safeCell(event.title) }, { k: 'Bắt đầu', v: when(event.startAt) }, { k: 'Kết thúc', v: when(event.endAt) },
       { k: 'Số dòng xuất', v: rows.length }, { k: 'Xuất lúc', v: when(new Date()) },
+      { k: 'Mã SAM', v: samCode }, { k: 'Tên danh mục', v: samName }, { k: 'Điểm', v: samPoints ?? '' },
     ]);
     info.getColumn('k').font = { bold: true };
 
