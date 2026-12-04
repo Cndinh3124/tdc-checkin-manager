@@ -135,7 +135,3 @@ docs/           nhật ký từng giai đoạn, hướng dẫn deploy
 ## Deploy
 
 Xem [docs/trien-khai.md](docs/trien-khai.md): nginx, HTTPS, biến môi trường, backup và restore, checklist trước khi chạy production.
-
-## Ghi chú về cách làm
-
-Dự án có sử dụng AI hỗ trợ trong quá trình viết code.
