@@ -7,7 +7,7 @@ import { initials, UserMenu } from './UserMenu';
 
 const admin: User = {
   id: '1',
-  email: 'nguyencongdinh@tdc.edu.vn',
+  email: 'user@example.com',
   fullName: 'Nguyễn Công Đình',
   role: 'SCHOOL_ADMIN',
   unitId: 'u1',
@@ -41,7 +41,7 @@ describe('UserMenu', () => {
     const { trigger } = setup();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveTextContent('Quản trị Đoàn trường');
-    expect(screen.queryByText('nguyencongdinh@tdc.edu.vn')).not.toBeInTheDocument();
+    expect(screen.queryByText('user@example.com')).not.toBeInTheDocument();
   });
 
   it('mo ra thi hien chuc vu, don vi, email, doi mat khau va dang xuat', async () => {
@@ -49,7 +49,7 @@ describe('UserMenu', () => {
     const { trigger } = setup();
     await user.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('nguyencongdinh@tdc.edu.vn')).toBeInTheDocument();
+    expect(screen.getByText('user@example.com')).toBeInTheDocument();
     expect(screen.getByText('Đơn vị')).toBeInTheDocument();
     expect(screen.getByText('Đoàn trường')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Đổi mật khẩu' })).toHaveAttribute('href', '/doi-mat-khau');
