@@ -1,3 +1,7 @@
+// @author    Cndinh3124 (Dinh Cong Nguyen)
+// @project   TDC-QR-Events
+// @copyright (c) 2026 Cndinh3124. All rights reserved.
+
 // Client goi API quan tri. [BM] access token chi giu trong bo nho (khong localStorage);
 // refresh token la cookie httpOnly nen tai lai trang thi goi /refresh de lay lai phien.
 
@@ -8,6 +12,9 @@ export interface User {
   role: 'SCHOOL_ADMIN' | 'FACULTY_MANAGER';
   unitId: string;
   mustChangePassword: boolean;
+  twoFactorEnabled: boolean;
+  // vai tro cua TK bat buoc dung 2FA; chua bat thi chi duoc vao trang thiet lap
+  twoFactorRequired?: boolean;
 }
 
 export interface Page<T> {
@@ -132,7 +139,10 @@ export async function fetchBlobUrl(path: string): Promise<string> {
   return URL.createObjectURL(await res.blob());
 }
 
-export async function login(email: string, password: string): Promise<User> {
+// Dang nhap buoc 1. TK bat 2FA: chua co phien, tra token tam de nop ma 6 so o buoc 2 (loginTwoFactor).
+export type LoginResult = { user: User } | { challengeToken: string };
+
+export async function login(email: string, password: string): Promise<LoginResult> {
   const res = await fetch('/api/admin/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -140,8 +150,35 @@ export async function login(email: string, password: string): Promise<User> {
   });
   if (!res.ok) throw await toError(res);
   const data = await res.json();
+  if (data.twoFactorRequired) return { challengeToken: data.challengeToken };
+  accessToken = data.accessToken;
+  return { user: data.user };
+}
+
+export async function loginTwoFactor(challengeToken: string, proof: { code?: string; recoveryCode?: string }): Promise<User> {
+  const res = await fetch('/api/admin/auth/login/2fa', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ challengeToken, ...proof }),
+  });
+  if (!res.ok) throw await toError(res);
+  const data = await res.json();
   accessToken = data.accessToken;
   return data.user;
+}
+
+// ---------- 2FA (TOTP) ----------
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  required: boolean;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUrl: string;
+  qrDataUrl: string;
 }
 
 export async function restoreSession(): Promise<User | null> {
@@ -230,6 +267,7 @@ export interface AppealItem {
   attendanceId: string | null;
   mssv: string;
   fullName: string | null;
+  contactEmail: string | null;
   type: AppealType;
   content: string;
   status: AppealStatus;
@@ -327,6 +365,7 @@ export interface UserItem {
   unitId: string;
   isActive: boolean;
   mustChangePassword: boolean;
+  twoFactorEnabled: boolean;
   lockedUntil: string | null;
   lastLoginAt: string | null;
   createdAt: string;
@@ -488,4 +527,61 @@ export interface ActivityStats {
   byUnit: ActivityGroup[];
   byCategory: ActivityGroup[];
   byMonth: ActivityGroup[];
+}
+
+// ---- Doan - Hoi phi: du tru kinh phi, de nghi chi, tong ket ----
+export type OutOfPlan = 'NO_PLAN' | 'OVER_AMOUNT';
+export type ExpenseStatus = 'PENDING' | 'APPROVED' | 'CANCELLED';
+
+export interface BudgetPlan {
+  id: string;
+  academicYearId: string;
+  unit: { id: string; name: string };
+  content: string;
+  amount: number;
+  approvedAmount: number;
+  pendingAmount: number;
+  remaining: number;
+}
+
+export interface Expense {
+  id: string;
+  code: string;
+  academicYearId: string;
+  unit: { id: string; name: string };
+  plan: { id: string; content: string; amount: number } | null;
+  content: string;
+  amount: number;
+  requesterName: string;
+  status: ExpenseStatus;
+  outOfPlan: OutOfPlan | null;
+  warning: OutOfPlan | null;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  // nguoi ky in tren phieu (chot luc duyet); null = chua chon, in theo danh muc hien tai
+  signers: Signer[] | null;
+}
+
+export interface Signer {
+  title: string; // co the 2 dong (xuong dong bang \n)
+  name: string;
+}
+
+export interface SignerRow extends Signer {
+  id: string;
+  sortOrder: number;
+}
+
+export interface BudgetSummary {
+  academicYearId: string;
+  total: number;
+  spent: number;
+  remaining: number;
+  percentSpent: number | null;
+  spentInPlan: number;
+  outOfPlan: { count: number; total: number };
+  pending: { count: number; total: number };
+  byUnit: Array<{ unitId: string; unitName: string; total: number; spent: number }>;
 }

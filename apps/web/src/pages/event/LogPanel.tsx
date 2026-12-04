@@ -25,6 +25,7 @@ export function LogPanel({ eventId }: { eventId: string }) {
     <div className="card">
       {data.items.length === 0 ? <p className="sub" style={{ margin: 0 }}>Chưa có thao tác nào được ghi nhận.</p> : (
         <div className="tablewrap">
+          <div className="scroll-table">
           <table>
             <thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Lý do</th></tr></thead>
             <tbody>
@@ -33,6 +34,7 @@ export function LogPanel({ eventId }: { eventId: string }) {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

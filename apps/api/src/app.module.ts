@@ -1,3 +1,7 @@
+// @author    Cndinh3124 (Dinh Cong Nguyen)
+// @project   TDC-QR-Events
+// @copyright (c) 2026 Cndinh3124. All rights reserved.
+
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -6,6 +10,7 @@ import { AppealsModule } from './appeals/appeals.module';
 import { AttendancesModule } from './attendances/attendances.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BudgetModule } from './budget/budget.module';
 import { CommonModule } from './common/common.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { AppConfigModule, APP_ENV } from './config/app-config.module';
@@ -45,6 +50,7 @@ import { RetentionModule } from './retention/retention.module';
     ActivitiesModule,
     StudentsModule,
     DuesModule,
+    BudgetModule,
     ReportsModule,
     DashboardModule,
   ],

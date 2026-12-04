@@ -24,6 +24,7 @@ import {
   AttendanceChange, AttendanceDetail, AttendanceDto, AttendanceEditItem, AttendanceListQuery, attendanceAuditView, BulkDto,
   EditAttendanceAdminDto, ManualAttendanceDto, ManualFieldsDto, OtherAttendanceItem, ReviewDto, toAttendanceDto,
 } from './dto/attendance.dto';
+import { groupKey, pairText, relatedText, roleText, sharingFlag } from './flag-export';
 import { ReviewService } from './review.service';
 
 const DETAIL_OTHER_LIMIT = 30;
@@ -32,7 +33,7 @@ const VN_OFFSET_MS = 7 * 3600_000;
 const FLAG_LABEL: Record<string, string> = {
   DUPLICATE_MSSV: 'Trùng MSSV', DEVICE_MULTI_MSSV: 'Thiết bị dùng cho nhiều MSSV', MSSV_MULTI_DEVICE: 'MSSV dùng nhiều thiết bị',
   NAME_MISMATCH: 'Tên khác lần trước', FACULTY_MISMATCH: 'Khoa khác lần trước', NEW_DEVICE: 'Thiết bị mới', DUES_UNPAID: 'Chưa đóng đoàn phí - hội phí',
-  BURST_SAME_FINGERPRINT: 'Nhiều MSSV cùng máy', GPS_OUTSIDE: 'Ngoài vùng GPS', GPS_LOW_ACCURACY: 'GPS kém chính xác',
+  BURST_SAME_FINGERPRINT: 'Nhiều MSSV cùng máy', SHARED_PHONE: 'Dùng chung điện thoại', GPS_OUTSIDE: 'Ngoài vùng GPS', GPS_LOW_ACCURACY: 'GPS kém chính xác',
   GPS_MISSING: 'Không có GPS', NO_CHECKOUT: 'Chưa điểm danh ra', MANUAL_ENTRY: 'Thêm thủ công',
 };
 const REVIEW_LABEL: Record<string, string> = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối' };
@@ -99,7 +100,7 @@ export class AttendancesService {
   }
 
   // [BM] xuat danh sach diem danh cua mot su kien ra Excel. Cung quyen + pham vi + bo loc voi list();
-  // khong xuat ma xac nhan / ma thiet bi / IP (cot Thiet bi la nhan trinh duyet + HDH); co vi tri GPS luc diem danh
+  // khong xuat ma xac nhan / ma thiet bi day du / IP (cot Thiet bi la nhan trinh duyet + HDH; "Ma may" chi 8 ky tu dau, du de thay cung may); co vi tri GPS luc diem danh
   // (vi do, kinh do, sai so, khoang cach toi su kien) cho nguoi duyet doi chieu; o chuoi qua safeCell; ghi nhat ky.
   async exportXlsx(actor: CurrentUser, eventId: string, q: AttendanceListQuery): Promise<Buffer> {
     const { event, qb } = await this.filtered(actor, eventId, q);
@@ -123,6 +124,11 @@ export class AttendancesService {
       { header: 'Sai số GPS (m)', key: 'acc', width: 15 }, { header: 'Khoảng cách tới sự kiện (m)', key: 'dist', width: 26 },
       // [NV] de nhap vao SAM: ma + ten danh muc cua su kien va diem su kien cong (lay tu cau hinh su kien / QR)
       { header: 'Mã SAM', key: 'samCode', width: 18 }, { header: 'Tên danh mục', key: 'samName', width: 44 }, { header: 'Điểm', key: 'samPoints', width: 8 },
+      // dung chung thiet bi (dat cuoi de khong doi vi tri cac cot cu): cung "Ma may" = cung mot thiet bi;
+      // "Vai tro" cho biet ai la chu may, ai nghi duoc diem danh ho; "Nhom" de loc cac MSSV dung chung mot may
+      { header: 'Mã máy', key: 'deviceRef', width: 11 }, { header: 'Vai trò máy', key: 'role', width: 20 },
+      { header: 'MSSV liên quan', key: 'related', width: 44 }, { header: 'Nhóm dùng chung máy', key: 'group', width: 28 },
+      { header: 'Chi tiết cờ', key: 'pair', width: 26 },
     ];
     // [NV] su kien chua nhap ma SAM thi lay ma tham gia + diem tham gia cua hoat dong da gan (hoat dong dau tien co ma)
     const [viaActivity] = event.samCode
@@ -144,11 +150,18 @@ export class AttendancesService {
         voided: a.voidedAt ? safeCell(a.voidReason ? `Đã hủy: ${a.voidReason}` : 'Đã hủy') : '',
         lat: a.lat, lng: a.lng, acc: a.gpsAccuracyM, dist: a.distanceM,
         samCode, samName, samPoints,
+        deviceRef: a.deviceId ? a.deviceId.slice(0, 8) : '',
+        role: roleText(sharingFlag(flags.get(a.id) ?? [])),
+        related: safeCell(relatedText(sharingFlag(flags.get(a.id) ?? []))),
+        group: safeCell(groupKey(a.mssv, sharingFlag(flags.get(a.id) ?? []))),
+        pair: pairText(sharingFlag(flags.get(a.id) ?? [])),
       });
     });
     ws.getRow(1).font = { bold: true };
     ws.views = [{ state: 'frozen', ySplit: 1 }];
-    ws.autoFilter = { from: 'A1', to: 'V1' };
+    ws.autoFilter = { from: 'A1', to: 'AA1' };
+
+    this.addSharingSheet(wb, rows, flags, when);
 
     const info = wb.addWorksheet('Thông tin');
     info.columns = [{ key: 'k', width: 22 }, { key: 'v', width: 50 }];
@@ -163,6 +176,38 @@ export class AttendancesService {
       after: { rows: rows.length, review: q.review ?? null, voided: q.voided, flagged: q.flagged ?? null, source: q.source ?? null },
     });
     return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+
+  // Sheet rieng cho cac luot nghi diem danh ho: moi dong mot luot, cac MSSV cung dung mot may nam canh nhau (cung "Nhom")
+  // de nguoi duyet doi chieu nhanh; chu may dung truoc trong nhom.
+  private addSharingSheet(
+    wb: ExcelJS.Workbook, rows: Attendance[], flags: Map<string, AttendanceFlag[]>, when: (d: Date | null) => string,
+  ): void {
+    const ws = wb.addWorksheet('Nghi điểm danh hộ');
+    ws.columns = [
+      { header: 'Nhóm dùng chung máy', key: 'group', width: 30 }, { header: 'Loại cờ', key: 'flag', width: 26 },
+      { header: 'Vai trò', key: 'role', width: 20 }, { header: 'MSSV', key: 'mssv', width: 14 }, { header: 'Họ tên', key: 'name', width: 30 },
+      { header: 'Khoa', key: 'faculty', width: 30 }, { header: 'Giờ vào', key: 'in', width: 17 }, { header: 'Mã máy', key: 'deviceRef', width: 11 },
+      { header: 'MSSV liên quan', key: 'related', width: 44 }, { header: 'Chi tiết', key: 'pair', width: 26 },
+      { header: 'Duyệt', key: 'review', width: 12 }, { header: 'Ghi chú duyệt', key: 'note', width: 28 },
+    ];
+    const order: Record<string, number> = { OWNER: 0, SUSPECT: 1, UNKNOWN: 2 };
+    const picked = rows
+      .map((a) => ({ a, f: sharingFlag(flags.get(a.id) ?? []) }))
+      .filter((x): x is { a: Attendance; f: AttendanceFlag } => !!x.f && !x.a.voidedAt)
+      .map((x) => ({ ...x, group: groupKey(x.a.mssv, x.f), rank: order[(x.f.detailJson as { role?: string } | null)?.role ?? 'UNKNOWN'] ?? 2 }))
+      .sort((p, q) => p.group.localeCompare(q.group) || p.rank - q.rank || p.a.checkinAt.getTime() - q.a.checkinAt.getTime());
+    for (const { a, f, group } of picked) {
+      ws.addRow({
+        group: safeCell(group), flag: FLAG_LABEL[f.code] ?? f.code, role: roleText(f), mssv: safeCell(a.mssv), name: safeCell(a.fullName),
+        faculty: safeCell(a.faculty?.name ?? ''), in: when(a.checkinAt), deviceRef: a.deviceId ? a.deviceId.slice(0, 8) : '',
+        related: safeCell(relatedText(f)), pair: pairText(f), review: REVIEW_LABEL[a.reviewStatus] ?? a.reviewStatus,
+        note: safeCell(a.reviewNote ?? ''),
+      });
+    }
+    ws.getRow(1).font = { bold: true };
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    ws.autoFilter = { from: 'A1', to: 'L1' };
   }
 
   async summary(actor: CurrentUser, eventId: string): Promise<AttendanceSummary> {

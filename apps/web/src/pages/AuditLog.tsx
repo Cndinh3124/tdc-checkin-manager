@@ -54,6 +54,7 @@ export function AuditLog() {
         {!data && !error && <p>Đang tải…</p>}
         {data && data.items.length === 0 && <p className="sub" style={{ margin: 0 }}>Không có bản ghi nào.</p>}
         {data && data.items.length > 0 && (
+          <div className="scroll-table">
           <table>
             <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Hành động</th><th>Đối tượng</th><th>Lý do</th><th></th></tr></thead>
             <tbody>{data.items.map((r) => (
@@ -76,6 +77,7 @@ export function AuditLog() {
               </Fragment>
             ))}</tbody>
           </table>
+          </div>
         )}
         {data && data.total > LIMIT && (
           <div className="pager">

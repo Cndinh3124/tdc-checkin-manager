@@ -60,6 +60,28 @@ describe('AttendanceDrawer (A07)', () => {
     expect(screen.getByText('Thiết bị').nextElementSibling).toHaveTextContent('Không có (đã quá hạn lưu trữ)');
   });
 
+  it('co dung chung dien thoai: hien vai tro va nguoi dung chung may (chu may / nghi diem danh ho)', async () => {
+    reply = async () => ({ attendance: row, edits: [], otherAttendances: [] });
+    const shared: AttendanceRow = {
+      ...row,
+      flags: [{
+        code: 'SHARED_PHONE',
+        detail: { role: 'SUSPECT', others: [{ mssv: '24211TM2002', fullName: 'Lê Bình', role: 'OWNER', gapSec: 45, distanceM: 3 }] },
+      }],
+    };
+    render(<MemoryRouter><AttendanceDrawer row={shared} onClose={() => {}} /></MemoryRouter>);
+    expect(screen.getByText('Dùng chung điện thoại · Nghi điểm danh hộ')).toBeInTheDocument();
+    const who = screen.getByText('Dùng chung máy với').nextElementSibling!;
+    expect(who).toHaveTextContent('24211TM2002 · Lê Bình · Chủ máy · cách 3 m · lệch 45 giây');
+  });
+
+  it('co cu chua co chi tiet (du lieu truoc khi them vai tro): van hien nhan, khong hien muc "dung chung may voi"', async () => {
+    reply = async () => ({ attendance: row, edits: [], otherAttendances: [] });
+    render(<MemoryRouter><AttendanceDrawer row={{ ...row, flags: [{ code: 'DEVICE_MULTI_MSSV', detail: null }] }} onClose={() => {}} /></MemoryRouter>);
+    expect(screen.getByText('Thiết bị dùng cho nhiều MSSV')).toBeInTheDocument();
+    expect(screen.queryByText('Dùng chung máy với')).toBeNull();
+  });
+
   it('loi tu API hien thong bao; Esc va nut Dong goi onClose', async () => {
     const user = userEvent.setup();
     const err = new ApiError(404, 'NOT_FOUND', 'Không tìm thấy lượt điểm danh.');

@@ -40,12 +40,18 @@ import { ActivityParticipationSam1794200000000 } from './migrations/179420000000
 import { ActivitySamPoints1794300000000 } from './migrations/1794300000000-activity-sam-points';
 import { EventSam1794400000000 } from './migrations/1794400000000-event-sam';
 import { DuesUnpaid } from '../dues/dues-unpaid.entity';
+import { BudgetPlan, ExpenseRequest, ExpenseSigner } from '../budget/budget.entities';
+import { AddBudget1794500000000 } from './migrations/1794500000000-add-budget';
+import { AddExpenseSigners1794500000001 } from './migrations/1794500000001-add-expense-signers';
+import { AppealContactEmail1794600000000 } from './migrations/1794600000000-appeal-contact-email';
+import { TwoFactor1794700000000 } from './migrations/1794700000000-two-factor';
+import { RecoveryCode } from '../auth/entities/recovery-code.entity';
 
 export const ENTITIES = [
-  Unit, AdminUser, RefreshToken, SystemSetting, AuditLog, Event, EventQrToken, EventFacultyView,
+  Unit, AdminUser, RefreshToken, RecoveryCode, SystemSetting, AuditLog, Event, EventQrToken, EventFacultyView,
   Device, Student, StudentDevice, Attendance, AttendanceFlag, AttendanceEdit, AttendanceJob, EventCounter, EventCodeFailure, Appeal,
   AcademicYear, ActivityCategory, ActivityCodeSequence, Activity, ActivityLink, ActivityCoUnit, ActivityEvent, ActivityVersion,
-  WorkflowAction, Comment, Notification, DuesUnpaid,
+  WorkflowAction, Comment, Notification, DuesUnpaid, BudgetPlan, ExpenseRequest, ExpenseSigner,
 ];
 export const MIGRATIONS = [
   InitSchema1793495899423, AddEvents1793500640024, AddEventFacultyView1793501916085, EventFacultyViewMode1793502499621,
@@ -53,6 +59,9 @@ export const MIGRATIONS = [
   ActivityParticipationSam1794200000000,
   ActivitySamPoints1794300000000,
   EventSam1794400000000,
+  AddBudget1794500000000, AddExpenseSigners1794500000001,
+  AppealContactEmail1794600000000,
+  TwoFactor1794700000000,
 ];
 
 export function buildDbOptions(env: AppEnv): DataSourceOptions {

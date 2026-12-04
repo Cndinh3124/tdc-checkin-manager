@@ -148,6 +148,7 @@ export interface AppealInput {
   idempotencyKey: string;
   type: AppealType;
   content: string;
+  contactEmail: string;
   mssv?: string;
   fullName?: string;
   facultyUnitId?: string;

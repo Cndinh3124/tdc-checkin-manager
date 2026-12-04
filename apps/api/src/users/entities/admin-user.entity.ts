@@ -48,6 +48,17 @@ export class AdminUser {
   @Column({ name: 'last_login_at', type: 'datetime', nullable: true })
   lastLoginAt: Date | null;
 
+  // [BM] 2FA (TOTP): secret ma hoa AES-GCM; chua co enabled_at = dang thiet lap, chua xac nhan, chua co hieu luc khi dang nhap
+  @Column({ name: 'totp_secret_enc', type: 'varchar', length: 255, nullable: true, select: false })
+  totpSecretEnc: string | null;
+
+  @Column({ name: 'totp_enabled_at', type: 'datetime', nullable: true })
+  totpEnabledAt: Date | null;
+
+  // buoc thoi gian cua ma da dung gan nhat (chong dung lai mot ma)
+  @Column({ name: 'totp_last_step', type: 'int', unsigned: true, nullable: true, select: false })
+  totpLastStep: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'datetime' })
   createdAt: Date;
 

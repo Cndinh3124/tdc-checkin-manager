@@ -4,12 +4,13 @@ import { CurrentUser, Roles } from '../common/decorators';
 import { CurrentUser as CurrentUserType } from '../common/current-user';
 import { ReasonDto } from '../units/dto/unit.dto';
 import { CreateUserDto, ResetPasswordDto, UpdateUserDto, UserListQuery } from './dto/users.dto';
+import { TwoFactorService } from '../auth/two-factor.service';
 import { UsersService } from './users.service';
 
 @Controller('admin/users')
 @Roles('SCHOOL_ADMIN')
 export class UsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(private readonly users: UsersService, private readonly twoFactor: TwoFactorService) {}
 
   @Get()
   list(@Query() q: UserListQuery) {
@@ -47,6 +48,13 @@ export class UsersController {
   @HttpCode(200)
   reset(@CurrentUser() u: CurrentUserType, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ResetPasswordDto) {
     return this.users.resetPassword(u, id, dto.newPassword);
+  }
+
+  // [BM] mat dien thoai: xoa 2FA va dang xuat moi phien cua TK do; TK do phai thiet lap lai
+  @Post(':id/reset-2fa')
+  @HttpCode(204)
+  async resetTwoFactor(@CurrentUser() u: CurrentUserType, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReasonDto) {
+    await this.twoFactor.reset(u, id, dto.reason);
   }
 
   @Delete(':id')

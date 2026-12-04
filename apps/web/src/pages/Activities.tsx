@@ -153,7 +153,7 @@ export function Activities() {
         <div className={result.failed.length ? 'error' : 'notice'} role="status">
           Đã duyệt {result.done.length} hồ sơ.
           {result.failed.length > 0 && (
-            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            <ul className="scroll-list" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
               {result.failed.map((f) => <li key={f.id}>{nameOf(f.id)}: {f.message}</li>)}
             </ul>
           )}
@@ -170,6 +170,7 @@ export function Activities() {
         )}
         {data && data.items.length > 0 && (
           <div className="tablewrap">
+            <div className="scroll-table">
             <table>
               <thead>
                 <tr>
@@ -205,6 +206,7 @@ export function Activities() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>

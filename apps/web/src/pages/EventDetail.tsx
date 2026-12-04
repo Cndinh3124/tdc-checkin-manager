@@ -188,6 +188,7 @@ export function EventDetail() {
           <div className="card">
             <h2>Thông tin</h2>
             <div className="tablewrap">
+              <div className="scroll-table">
               <table>
                 <tbody>
                   <tr><td>Thời gian</td><td>{fmt(ev.startAt)} – {fmt(ev.endAt)}</td></tr>
@@ -204,6 +205,7 @@ export function EventDetail() {
                   {ev.description && <tr><td>Mô tả</td><td style={{ whiteSpace: 'pre-wrap' }}>{ev.description}</td></tr>}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
           {ev.latitude !== null && ev.canManage && (

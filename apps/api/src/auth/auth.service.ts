@@ -13,6 +13,7 @@ import { toUserDto, UserDto } from '../users/dto/user.dto';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { LoginAttemptService } from './login-attempt.service';
 import { hashToken, REFRESH_TTL_MS, TokenService } from './token.service';
+import { Proof, TwoFactorService } from './two-factor.service';
 
 // [NV] 8.1: moi IP duoc sai toi da 5 lan / 15 phut cho mot tai khoan (LoginAttemptService); khoa toan tai khoan chi khi
 // tong so lan sai tu nhieu IP den 20 (chong do mat khau phan tan), de ke tan cong khong khoa duoc admin chi bang vai request.
@@ -23,6 +24,12 @@ export interface AuthResult {
   accessToken: string;
   refreshToken: string;
   user: UserDto;
+}
+
+// TK bat 2FA: dang nhap buoc 1 (mat khau dung) chi tra token ngan han de nop ma o buoc 2, chua cap phien
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
+  challengeToken: string;
 }
 
 @Injectable()
@@ -36,9 +43,10 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly ds: DataSource,
     private readonly attempts: LoginAttemptService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
-  async login(email: string, password: string, ip: string): Promise<AuthResult> {
+  async login(email: string, password: string, ip: string): Promise<AuthResult | TwoFactorChallenge> {
     const user = await this.users.findOne({ where: { email } });
 
     // B1 [BM]: luon ton thoi gian verify nhu nhau
@@ -61,11 +69,35 @@ export class AuthService {
       throw Err.invalidLogin();
     }
 
-    // B4: thanh cong -> xoa dem sai, ghi lan dang nhap cuoi
-    this.attempts.recordSuccess(email, ip);
-    await this.users.update(user.id, { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() });
-    await this.audit.log({ id: user.id, ip }, 'LOGIN', 'user', user.id);
+    // B3b [BM]: TK bat 2FA -> chua cap phien; chua xoa dem sai (chi xoa khi qua ca buoc 2)
+    if (user.totpEnabledAt) return { twoFactorRequired: true, challengeToken: await this.twoFactor.challenge(user.id) };
 
+    // B4: thanh cong -> xoa dem sai, ghi lan dang nhap cuoi
+    return this.finishLogin(user, ip, 'LOGIN');
+  }
+
+  // Buoc 2 cua dang nhap: token buoc 1 + ma 6 so (hoac ma khoi phuc)
+  async loginTwoFactor(challengeToken: string, proof: Proof, ip: string): Promise<AuthResult> {
+    const userId = await this.twoFactor.readChallenge(challengeToken);
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user || !user.isActive || !user.totpEnabledAt || (user.lockedUntil && user.lockedUntil.getTime() > Date.now())) {
+      throw Err.invalidLogin();
+    }
+    if (!proof.code && !proof.recoveryCode) throw Err.bad('INVALID_TWO_FACTOR_CODE', 'Cần nhập mã xác thực.');
+    let method: 'totp' | 'recovery';
+    try {
+      method = await this.twoFactor.verify(user.id, proof);
+    } catch (e) {
+      await this.audit.log({ id: null, ip }, 'LOGIN_2FA_FAILED', 'user', user.id);
+      throw e;
+    }
+    return this.finishLogin(user, ip, method === 'recovery' ? 'LOGIN_RECOVERY_CODE' : 'LOGIN');
+  }
+
+  private async finishLogin(user: AdminUser, ip: string, action: string): Promise<AuthResult> {
+    this.attempts.recordSuccess(user.email, ip);
+    await this.users.update(user.id, { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() });
+    await this.audit.log({ id: user.id, ip }, action, 'user', user.id);
     return this.issueSession(user);
   }
 
@@ -117,7 +149,7 @@ export class AuthService {
     return {
       accessToken: await this.tokens.signAccess(result.user.id),
       refreshToken: result.rawNext,
-      user: toUserDto(result.user),
+      user: this.dto(result.user),
     };
   }
 
@@ -126,7 +158,7 @@ export class AuthService {
   }
 
   async me(actor: CurrentUser): Promise<UserDto> {
-    return toUserDto(await this.users.findOneByOrFail({ id: actor.id }));
+    return this.dto(await this.users.findOneByOrFail({ id: actor.id }));
   }
 
   async changePassword(actor: CurrentUser, current: string, next: string): Promise<AuthResult> {
@@ -153,7 +185,11 @@ export class AuthService {
     return {
       accessToken: await this.tokens.signAccess(user.id),
       refreshToken: refresh.token,
-      user: toUserDto(user),
+      user: this.dto(user),
     };
+  }
+
+  private dto(user: AdminUser): UserDto {
+    return { ...toUserDto(user), twoFactorRequired: this.twoFactor.required(user.role) };
   }
 }

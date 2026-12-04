@@ -32,6 +32,7 @@ export function Units() {
       <div className="card tablewrap">
         {!items && !error && <p>Đang tải…</p>}
         {items && (
+          <div className="scroll-table">
           <table>
             <thead><tr><th>Tên</th><th>Mã</th><th>Loại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>{items.map((u) => (
@@ -50,6 +51,7 @@ export function Units() {
               </tr>
             ))}</tbody>
           </table>
+          </div>
         )}
       </div>
       {action?.kind === 'edit' && <UnitForm unit={action.unit} onClose={() => setAction(null)} onDone={done} />}

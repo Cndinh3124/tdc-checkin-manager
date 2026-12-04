@@ -39,6 +39,10 @@ export class Appeal {
   @Column({ name: 'faculty_unit_id', type: 'varchar', length: 36, nullable: true })
   facultyUnitId: string | null;
 
+  // email lien he do sinh vien khai khi gui (bat buoc voi khieu nai moi; null voi khieu nai cu). Khong tra ra API cong khai.
+  @Column({ name: 'contact_email', type: 'varchar', length: 120, nullable: true })
+  contactEmail: string | null;
+
   @Column({ type: 'varchar', length: 20 })
   type: AppealType;
 

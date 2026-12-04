@@ -57,7 +57,7 @@ export class AppealPublicService {
     }
     const row = this.ds.getRepository(Appeal).create({
       id: randomUUID(), eventId: event.id, attendanceId: who.attendanceId, deviceId: device.id, mssv: who.mssv,
-      fullName: who.fullName, facultyUnitId: who.facultyUnitId, type: dto.type, content: dto.content, status: 'PENDING',
+      fullName: who.fullName, facultyUnitId: who.facultyUnitId, contactEmail: dto.contactEmail, type: dto.type, content: dto.content, status: 'PENDING',
       deadlineAt, handledBy: null, handledAt: null, resolutionNote: null, idempotencyKey: dto.idempotencyKey,
     });
     try {

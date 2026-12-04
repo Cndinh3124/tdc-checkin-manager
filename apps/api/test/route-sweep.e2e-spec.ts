@@ -62,9 +62,9 @@ describe('Quet toan bo route', () => {
     expect(routes.some((r) => r.url.startsWith('/api/admin/dashboard'))).toBe(true);
   });
 
-  it('chi nhung route sau duoc cong khai: healthz, dang nhap / refresh / dang xuat, /api/public/*', () => {
+  it('chi nhung route sau duoc cong khai: healthz, dang nhap (2 buoc) / refresh / dang xuat, /api/public/*', () => {
     const pub = routes.filter((r) => r.isPublic).map((r) => r.url);
-    const outside = pub.filter((u) => !u.startsWith('/api/public') && !/^\/api\/(healthz|admin\/auth\/(login|refresh|logout))$/.test(u));
+    const outside = pub.filter((u) => !u.startsWith('/api/public') && !/^\/api\/(healthz|admin\/auth\/(login|login\/2fa|refresh|logout))$/.test(u));
     expect(outside).toEqual([]);
   });
 

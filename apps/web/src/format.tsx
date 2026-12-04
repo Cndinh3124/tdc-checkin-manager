@@ -39,12 +39,33 @@ export const FLAG_LABEL: Record<string, string> = {
   NEW_DEVICE: 'Thiết bị mới',
   DUES_UNPAID: 'Chưa đóng đoàn phí - hội phí',
   BURST_SAME_FINGERPRINT: 'Nhiều MSSV cùng máy',
+  SHARED_PHONE: 'Dùng chung điện thoại',
   GPS_OUTSIDE: 'Ngoài vùng GPS',
   GPS_LOW_ACCURACY: 'GPS kém chính xác',
   GPS_MISSING: 'Không có GPS',
   NO_CHECKOUT: 'Chưa điểm danh ra',
   MANUAL_ENTRY: 'Thêm thủ công',
 };
+
+// Vai tro tren thiet bi dung chung (do worker ghi vao chi tiet co): chu may hay nguoi nghi duoc diem danh ho
+export const DEVICE_ROLE_LABEL: Record<string, string> = { OWNER: 'Chủ máy', SUSPECT: 'Nghi điểm danh hộ', UNKNOWN: 'Chưa xác định' };
+
+interface RelatedPerson { mssv?: string; fullName?: string | null; role?: string; events?: number; gapSec?: number; distanceM?: number | null }
+
+export const SHARING_FLAGS = ['SHARED_PHONE', 'DEVICE_MULTI_MSSV'];
+
+// "Dùng chung điện thoại · Nghi điểm danh hộ"
+export function flagText(f: { code: string; detail: Record<string, unknown> | null }): string {
+  const role = SHARING_FLAGS.includes(f.code) && typeof f.detail?.role === 'string' ? DEVICE_ROLE_LABEL[f.detail.role] : undefined;
+  return `${FLAG_LABEL[f.code] ?? f.code}${role ? ` · ${role}` : ''}`;
+}
+
+// Nguoi dung chung may voi luot nay; rong voi co cu (chua co chi tiet) hoac co khong lien quan den thiet bi
+export function relatedPeople(f: { code: string; detail: Record<string, unknown> | null }): RelatedPerson[] {
+  if (!SHARING_FLAGS.includes(f.code)) return [];
+  const others = f.detail?.others;
+  return Array.isArray(others) ? (others as RelatedPerson[]) : [];
+}
 
 export const REVIEW_LABEL: Record<string, [string, string]> = {
   PENDING: ['Chờ duyệt', 'wait'],
@@ -142,3 +163,7 @@ export function DuesAlert({ message }: { message: string }) {
     </div>
   );
 }
+
+// ---- Doan - Hoi phi ----
+export const EXPENSE_STATUS: Record<string, [string, string]> = { PENDING: ['Chờ duyệt', 'wait'], APPROVED: ['Đã duyệt', 'ok'], CANCELLED: ['Đã hủy', 'draft'] };
+export const OUT_OF_PLAN_LABEL: Record<string, string> = { NO_PLAN: 'Không có dự trù', OVER_AMOUNT: 'Vượt số tiền dự trù' };

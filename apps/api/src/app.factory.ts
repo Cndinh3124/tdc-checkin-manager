@@ -1,3 +1,7 @@
+// @author    Cndinh3124 (Dinh Cong Nguyen)
+// @project   TDC-QR-Events
+// @copyright (c) 2026 Cndinh3124. All rights reserved.
+
 // Cau hinh chung cho app that va app test
 import { BadRequestException, INestApplication, ValidationError, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';

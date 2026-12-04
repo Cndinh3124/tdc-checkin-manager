@@ -7,7 +7,7 @@ import { AttendanceDrawer } from '../components/AttendanceDrawer';
 import { AttendanceForm } from '../components/AttendanceForm';
 import { Dialog } from '../components/Dialog';
 import { ReasonDialog } from '../components/ReasonDialog';
-import { FLAG_LABEL, fmt, REVIEW_LABEL, StatusBadge } from '../format';
+import { flagText, fmt, REVIEW_LABEL, StatusBadge } from '../format';
 
 type Dlg =
   | { kind: 'reject'; row: AttendanceRow }
@@ -167,6 +167,7 @@ export function Review() {
         {!data && <p>Đang tải…</p>}
         {data && data.items.length === 0 && <p className="sub" style={{ margin: 0 }}>Không có lượt điểm danh nào.</p>}
         {data && data.items.length > 0 && (
+          <div className="scroll-table">
           <table>
             <thead>
               <tr>
@@ -185,7 +186,7 @@ export function Review() {
                     <td>{r.faculty?.name}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{fmt(r.checkinAt)}{r.checkoutAt ? <><br />{fmt(r.checkoutAt)}</> : ''}</td>
                     <td>{r.voidedAt ? <span className="badge draft">Đã hủy</span> : <span className={`badge ${tone}`}>{label}</span>}</td>
-                    <td>{r.flags.map((f) => <span key={f.code} className={`flag ${f.code === 'MANUAL_ENTRY' ? 'info' : ''}`}>{FLAG_LABEL[f.code] ?? f.code}</span>)}</td>
+                    <td>{r.flags.map((f) => <span key={f.code} className={`flag ${f.code === 'MANUAL_ENTRY' ? 'info' : ''}`}>{flagText(f)}</span>)}</td>
                     <td>{r.drlAwarded ?? '—'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {reviewable && !r.voidedAt && r.reviewStatus !== 'APPROVED' && <button className="link" disabled={busy} onClick={() => run(() => reviewOne(r, 'APPROVED'))}>Duyệt</button>}{' '}
@@ -199,6 +200,7 @@ export function Review() {
               })}
             </tbody>
           </table>
+          </div>
         )}
         {data && data.total > LIMIT && (
           <div className="pager">

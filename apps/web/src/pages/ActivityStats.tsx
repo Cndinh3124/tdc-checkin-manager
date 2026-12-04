@@ -108,6 +108,7 @@ export function ActivityStats() {
           <div className="card">
             <h2>Bảng tổng hợp theo đơn vị</h2>
             <div className="tablewrap">
+              <div className="scroll-table">
               <table>
                 <thead><tr><th>Đơn vị</th><th>Hoạt động</th><th>Hoàn thành</th><th>Chưa hoàn thành</th><th>Có truyền thông</th><th>Lượt tham gia</th></tr></thead>
                 <tbody>
@@ -117,6 +118,7 @@ export function ActivityStats() {
                   {data.byUnit.length === 0 && <tr><td colSpan={6} className="sub">Chưa có hoạt động nào trong năm học này.</td></tr>}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </>

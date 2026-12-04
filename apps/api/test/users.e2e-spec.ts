@@ -53,6 +53,9 @@ describe('Tai khoan quan tri', () => {
   it('TU CHOI: mat khau yeu, email trung, sai vai tro/don vi, truong la', async () => {
     await as(app, admin).post('/api/admin/users').send(await body({ password: 'ngan' })).expect(400);
     await as(app, admin).post('/api/admin/users').send(await body({ password: 'password123' })).expect(400);
+    // [BM] toi thieu 12 ky tu; khong chi gom so; khong chua ten email
+    await as(app, admin).post('/api/admin/users').send(await body({ password: 'Abcdef1234!' })).expect(400);
+    await as(app, admin).post('/api/admin/users').send(await body({ password: '123456789012345' })).expect(400);
     await as(app, admin).post('/api/admin/users').send(await body({ email: 'sai-email' })).expect(400);
     await as(app, admin).post('/api/admin/users').send(await body({ isActive: false })).expect(400);
     // quan ly khoa nhung gan vao Doan truong / QTV truong nhung gan vao khoa

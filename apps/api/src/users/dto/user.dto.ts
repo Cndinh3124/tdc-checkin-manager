@@ -9,6 +9,9 @@ export interface UserDto {
   unitId: string;
   isActive: boolean;
   mustChangePassword: boolean;
+  twoFactorEnabled: boolean;
+  // chi co o phien dang nhap (/auth/*): vai tro cua TK bat buoc dung 2FA
+  twoFactorRequired?: boolean;
   lockedUntil: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
@@ -23,6 +26,7 @@ export function toUserDto(u: AdminUser): UserDto {
     unitId: u.unitId,
     isActive: u.isActive,
     mustChangePassword: u.mustChangePassword,
+    twoFactorEnabled: u.totpEnabledAt !== null && u.totpEnabledAt !== undefined,
     lockedUntil: u.lockedUntil,
     lastLoginAt: u.lastLoginAt,
     createdAt: u.createdAt,

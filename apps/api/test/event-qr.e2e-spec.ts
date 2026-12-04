@@ -283,7 +283,7 @@ describe('Ma QR cua su kien', () => {
 
   describe('cau hinh PUBLIC_BASE_URL', () => {
     const env = (o: Record<string, string>) =>
-      loadEnv({ DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'Mat-khau-manh-2026', DB_NAME: 'd', JWT_ACCESS_SECRET: 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3', TRUST_PROXY: 'true', ...o } as any); // production sau proxy bat buoc TRUST_PROXY (xem auth.e2e-spec)
+      loadEnv({ DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'Mat-khau-manh-2026', DB_NAME: 'd', JWT_ACCESS_SECRET: 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3', TOTP_ENC_KEY: 'Pw5nT2xQ8mYc4Vb7Lk1ZrHd9FgJsAeUo3XiMq6BtWv0', TRUST_PROXY: 'true', ...o } as any); // production sau proxy bat buoc TRUST_PROXY (xem auth.e2e-spec)
 
     it('dev: co mac dinh; chi lay origin (bo duong dan, tham so)', () => {
       expect(env({}).publicBaseUrl).toBe('http://localhost:5173');

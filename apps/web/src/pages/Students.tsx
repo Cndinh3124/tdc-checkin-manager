@@ -39,6 +39,7 @@ export function Students() {
         {!data && !error && <p>Đang tải…</p>}
         {data && data.items.length === 0 && <p className="sub" style={{ margin: 0 }}>Không có sinh viên nào.</p>}
         {data && data.items.length > 0 && (
+          <div className="scroll-table">
           <table>
             <thead><tr><th>MSSV</th><th>Họ tên</th><th>Khoa</th><th>Số sự kiện</th><th>Tổng ĐRL</th></tr></thead>
             <tbody>
@@ -50,6 +51,7 @@ export function Students() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
         {data && data.total > LIMIT && (
           <div className="pager">

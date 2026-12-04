@@ -7,7 +7,7 @@ import { fmt, ROLE_LABEL } from '../format';
 
 type Action =
   | { kind: 'edit'; user: UserItem | null }
-  | { kind: 'lock' | 'unlock' | 'remove' | 'reset'; user: UserItem };
+  | { kind: 'lock' | 'unlock' | 'remove' | 'reset' | 'reset2fa'; user: UserItem };
 
 const LIMIT = 20;
 
@@ -53,6 +53,7 @@ export function Users() {
         {!data && !error && <p>Đang tải…</p>}
         {data && data.items.length === 0 && <p className="sub" style={{ margin: 0 }}>Không có tài khoản nào.</p>}
         {data && data.items.length > 0 && (
+          <div className="scroll-table">
           <table>
             <thead><tr><th>Họ tên / email</th><th>Vai trò</th><th>Đơn vị</th><th>Đăng nhập gần nhất</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>{data.items.map((u) => (
@@ -63,16 +64,19 @@ export function Users() {
                 <td>
                   {locked(u) ? <span className="badge err">Đã khóa</span> : <span className="badge ok">Hoạt động</span>}
                   {u.mustChangePassword && <> <span className="badge wait">Chờ đổi mật khẩu</span></>}
+                  {u.twoFactorEnabled && <> <span className="badge ok" title="Đã bật xác thực 2 bước">2FA</span></>}
                 </td>
                 <td className="row" style={{ gap: 12 }}>
                   <button className="link" onClick={() => setAction({ kind: 'edit', user: u })}>Sửa</button>
                   <button className="link" onClick={() => setAction({ kind: locked(u) ? 'unlock' : 'lock', user: u })}>{locked(u) ? 'Mở khóa' : 'Khóa'}</button>
                   <button className="link" onClick={() => setAction({ kind: 'reset', user: u })}>Đặt lại mật khẩu</button>
+                  {u.twoFactorEnabled && <button className="link" onClick={() => setAction({ kind: 'reset2fa', user: u })}>Đặt lại 2FA</button>}
                   <button className="link danger" onClick={() => setAction({ kind: 'remove', user: u })}>Xóa</button>
                 </td>
               </tr>
             ))}</tbody>
           </table>
+          </div>
         )}
         {data && data.total > LIMIT && (
           <div className="pager">
@@ -96,6 +100,11 @@ export function Users() {
         <ReasonDialog title={`Xóa tài khoản ${action.user.email}`} confirmText="Xóa" danger onClose={() => setAction(null)}
           extra={<p className="sub">Chỉ xóa được tài khoản chưa có dữ liệu liên quan. Nếu đã có, hãy chọn Khóa.</p>}
           onSubmit={async (reason) => { await api('DELETE', `/admin/users/${action.user.id}`, { reason }); done(); }} />
+      )}
+      {action?.kind === 'reset2fa' && (
+        <ReasonDialog title={`Đặt lại xác thực 2 bước cho ${action.user.email}`} confirmText="Đặt lại" danger onClose={() => setAction(null)}
+          extra={<p className="sub">Dùng khi người này mất điện thoại. Mã 2FA và mã khôi phục bị xóa, mọi phiên đăng nhập bị đăng xuất; họ đăng nhập bằng mật khẩu rồi thiết lập lại 2FA. Hãy xác minh đúng người trước khi đặt lại.</p>}
+          onSubmit={async (reason) => { await api('POST', `/admin/users/${action.user.id}/reset-2fa`, { reason }); done(); }} />
       )}
       {action?.kind === 'reset' && <ResetDialog user={action.user} onClose={() => setAction(null)} onDone={done} />}
     </>
@@ -147,8 +156,8 @@ function UserForm({ user, units, onClose, onDone }: { user: UserItem | null; uni
             <select required value={unitId} onChange={(e) => setUnitId(e.target.value)}>{choices.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
         </div>
         {!user && (
-          <label className="field"><span>Mật khẩu ban đầu * (ít nhất 10 ký tự; người dùng phải đổi ở lần đăng nhập đầu)</span>
-            <input type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <label className="field"><span>Mật khẩu ban đầu * (ít nhất 12 ký tự; người dùng phải đổi ở lần đăng nhập đầu)</span>
+            <input type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         )}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn" onClick={onClose}>Hủy</button>
@@ -180,8 +189,8 @@ function ResetDialog({ user, onClose, onDone }: { user: UserItem; onClose: () =>
       <form onSubmit={submit}>
         {error && <div className="error" role="alert">{error}</div>}
         <p className="sub">Mọi phiên đăng nhập của tài khoản này bị đăng xuất, và người dùng phải đổi mật khẩu ở lần đăng nhập tới. Hãy gửi mật khẩu tạm qua kênh riêng, đừng gửi chung với email.</p>
-        <label className="field"><span>Mật khẩu tạm * (ít nhất 10 ký tự)</span>
-          <input type="password" required minLength={10} maxLength={128} autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <label className="field"><span>Mật khẩu tạm * (ít nhất 12 ký tự)</span>
+          <input type="password" required minLength={12} maxLength={128} autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn" onClick={onClose}>Hủy</button>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Đặt lại'}</button>

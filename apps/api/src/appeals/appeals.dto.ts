@@ -38,6 +38,7 @@ export interface AppealDto {
   attendanceId: string | null;
   mssv: string;
   fullName: string | null;
+  contactEmail: string | null;
   type: AppealType;
   content: string;
   status: AppealStatus;
@@ -49,7 +50,7 @@ export interface AppealDto {
 
 export function toAppealDto(a: Appeal, event: { id: string; title: string }): AppealDto {
   return {
-    id: a.id, event, attendanceId: a.attendanceId, mssv: a.mssv, fullName: a.fullName, type: a.type, content: a.content,
+    id: a.id, event, attendanceId: a.attendanceId, mssv: a.mssv, fullName: a.fullName, contactEmail: a.contactEmail, type: a.type, content: a.content,
     status: a.status, deadlineAt: a.deadlineAt, handledAt: a.handledAt, resolutionNote: a.resolutionNote, createdAt: a.createdAt,
   };
 }

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, AttendanceDetail, AttendanceRow } from '../api';
-import { FLAG_LABEL, fmt, REVIEW_LABEL } from '../format';
+import { flagText, fmt, relatedPeople, REVIEW_LABEL, DEVICE_ROLE_LABEL } from '../format';
 
 const FIELD_LABEL: Record<string, string> = {
   mssv: 'MSSV', fullName: 'Họ tên', email: 'Email', facultyUnitId: 'Khoa', checkinAt: 'Giờ vào', checkoutAt: 'Giờ ra',
@@ -64,7 +64,22 @@ export function AttendanceDrawer({ row, onClose }: { row: AttendanceRow; onClose
           <dd>{a.voidedAt ? `Đã hủy${a.voidReason ? `: ${a.voidReason}` : ''}` : REVIEW_LABEL[a.reviewStatus][0]}{a.reviewNote ? ` · ${a.reviewNote}` : ''}</dd>
           <dt>Điểm</dt><dd>{a.drlAwarded ?? '—'}</dd>
           <dt>Cờ</dt>
-          <dd>{a.flags.length ? a.flags.map((f) => <span key={f.code} className={`flag ${f.code === 'MANUAL_ENTRY' ? 'info' : ''}`}>{FLAG_LABEL[f.code] ?? f.code}</span>) : 'Không có'}</dd>
+          <dd>{a.flags.length ? a.flags.map((f) => <span key={f.code} className={`flag ${f.code === 'MANUAL_ENTRY' ? 'info' : ''}`}>{flagText(f)}</span>) : 'Không có'}</dd>
+          {a.flags.flatMap((f) => {
+            const people = relatedPeople(f);
+            if (people.length === 0) return [];
+            return [
+              <dt key={`${f.code}-t`}>Dùng chung máy với</dt>,
+              <dd key={`${f.code}-d`}>
+                {people.map((p) => (
+                  <div key={p.mssv}>
+                    <span className="mono">{p.mssv}</span>{p.fullName ? ` · ${p.fullName}` : ''}{p.role ? ` · ${DEVICE_ROLE_LABEL[p.role] ?? p.role}` : ''}
+                    {typeof p.distanceM === 'number' ? ` · cách ${p.distanceM} m` : ''}{typeof p.gapSec === 'number' ? ` · lệch ${p.gapSec} giây` : ''}
+                  </div>
+                ))}
+              </dd>,
+            ];
+          })}
         </dl>
 
         {error && <div className="error" role="alert">{error}</div>}
@@ -75,7 +90,7 @@ export function AttendanceDrawer({ row, onClose }: { row: AttendanceRow; onClose
             <h3>Lịch sử sửa ({data.edits.length})</h3>
             {data.edits.length === 0 && <p className="sub">Chưa sửa lần nào.</p>}
             {data.edits.length > 0 && (
-              <ul className="timeline">
+              <ul className="timeline scroll-list">
                 {data.edits.map((e, i) => (
                   <li key={i}>
                     <div className="when">{fmt(e.at)} · {e.actorType === 'ADMIN' ? (e.actorName ?? 'Quản trị') : 'Sinh viên tự sửa'}</div>
@@ -91,6 +106,7 @@ export function AttendanceDrawer({ row, onClose }: { row: AttendanceRow; onClose
             <h3>Sự kiện khác của MSSV này ({data.otherAttendances.length})</h3>
             {data.otherAttendances.length === 0 && <p className="sub">Không có sự kiện nào khác bạn được xem.</p>}
             {data.otherAttendances.length > 0 && (
+              <div className="scroll-table">
               <table>
                 <thead><tr><th>Sự kiện</th><th>Giờ vào</th><th>Trạng thái</th><th>Điểm</th></tr></thead>
                 <tbody>
@@ -107,6 +123,7 @@ export function AttendanceDrawer({ row, onClose }: { row: AttendanceRow; onClose
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </>
         )}

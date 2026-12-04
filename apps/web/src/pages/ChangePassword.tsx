@@ -31,7 +31,7 @@ export function ChangePassword() {
   return (
     <div style={{ maxWidth: 440 }}>
       <h1>Đổi mật khẩu</h1>
-      <p className="sub">Ít nhất 10 ký tự, không chứa phần tên trong email.</p>
+      <p className="sub">Ít nhất 12 ký tự, không chứa phần tên trong email.</p>
       {user?.mustChangePassword && <div className="notice">Đây là lần đăng nhập đầu, bạn cần đặt mật khẩu mới để tiếp tục.</div>}
       <form className="card" onSubmit={submit}>
         {error && <div className="error" role="alert">{error}</div>}

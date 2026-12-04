@@ -79,7 +79,7 @@ export class PublicController {
   @Post('appeals')
   @Header('Cache-Control', NO_STORE)
   async appeal(@Body() dto: CreateAppealDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const c = this.ctx.begin(req, res, { issue: true, limit: 'edit' });
+    const c = this.ctx.begin(req, res, { issue: true, limit: 'appeal' });
     const r = await this.appeals.create(c.device, dto);
     res.status(r.created ? 201 : 200);
     return r.appeal;

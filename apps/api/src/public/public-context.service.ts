@@ -6,8 +6,9 @@ import { APP_ENV } from '../config/app-config.module';
 import { AppEnv } from '../config/env';
 import { DeviceIdentity, DeviceService } from './device.service';
 import {
-  DEVICE_COOKIE, DEVICE_COOKIE_MAX_AGE_MS, DEVICE_COOKIE_PATH, DEVICE_HEADER,
+  APPEAL_IP_MAX_PER_HOUR, DEVICE_COOKIE, DEVICE_COOKIE_MAX_AGE_MS, DEVICE_COOKIE_PATH, DEVICE_HEADER,
 } from './public.constants';
+import { ipBucket } from './ip-bucket';
 import { tooManyRequests } from './public.guard';
 import { RateLimitService } from './rate-limit.service';
 
@@ -21,7 +22,7 @@ export interface PublicContext {
 
 export interface BeginOptions {
   issue?: boolean; // chua co ma thiet bi hop le thi cap moi
-  limit?: 'checkin' | 'edit'; // gioi han theo thiet bi (bo qua = khong gioi han rieng)
+  limit?: 'checkin' | 'edit' | 'appeal'; // gioi han theo thiet bi (bo qua = khong gioi han rieng); 'appeal' = nhu 'edit' + tran IP
 }
 
 @Injectable()
@@ -54,6 +55,8 @@ export class PublicContextService {
   // [BM] ma thiet bi tao mien phi nen request khong co cookie bi gioi han theo IP rieng, chat hon
   private limitDevice(res: Response, kind: BeginOptions['limit'], d: DeviceIdentity | null, isNew: boolean, ip: string | null) {
     if (!kind) return;
+    // [BM] khieu nai: ngoai gioi han theo thiet bi con co tran theo nguon, vi doi cookie thiet bi la mien phi
+    if (kind === 'appeal' && ip) this.enforce(res, this.limits.hit(`appeal-ip:${ipBucket(ip)}`, APPEAL_IP_MAX_PER_HOUR, 3600_000));
     if (!d || isNew) {
       this.enforce(res, this.limits.hit(`nocookie:${ip}`, this.env.publicNoCookieRateLimitPerMin, 60_000));
     } else if (kind === 'checkin') {

@@ -34,7 +34,7 @@ describe('Khieu nai', () => {
     return (cookie ? r.set('Cookie', cookie) : r).send(body);
   };
   const body = (token: string, o: Record<string, unknown> = {}) => ({
-    token, idempotencyKey: randomUUID(), type: 'WRONG_INFO', content: 'Toi nhap sai ten luc diem danh.', ...o,
+    token, idempotencyKey: randomUUID(), type: 'WRONG_INFO', content: 'Toi nhap sai ten luc diem danh.', contactEmail: 'sv@example.com', ...o,
   });
   const identity = (o: Record<string, unknown> = {}) => ({
     mssv: '24211TM7777', fullName: 'Tran Thi Khong', facultyUnitId: w.faculty, ...o,
@@ -58,7 +58,8 @@ describe('Khieu nai', () => {
       const res = await post(s.cookie, body(ev.token)).expect(201);
       expect(res.body).toMatchObject({ status: 'PENDING', type: 'WRONG_INFO', resolutionNote: null });
       const row = await appealRow(res.body.id);
-      expect(row).toMatchObject({ attendanceId: s.attendance.id, mssv: '24211TM1001', eventId: ev.id });
+      expect(row).toMatchObject({ attendanceId: s.attendance.id, mssv: '24211TM1001', eventId: ev.id, contactEmail: 'sv@example.com' });
+      expect(JSON.stringify(res.body)).not.toContain('sv@example.com'); // email khong tra ra API cong khai
       // han = ket thuc su kien + 7 ngay
       const end = (await w.ds.query('SELECT end_at AS e FROM events WHERE id = ?', [ev.id]))[0].e as Date;
       expect(row.deadlineAt.getTime()).toBe(new Date(end).getTime() + 7 * 24 * 3600e3);
@@ -79,6 +80,8 @@ describe('Khieu nai', () => {
       await post(s.cookie, body('A'.repeat(22))).expect(404);
       await post(s.cookie, body(ev.token, { content: 'ngan' })).expect(400);
       await post(s.cookie, body(ev.token, { type: 'KHAC' })).expect(400);
+      await post(s.cookie, body(ev.token, { contactEmail: undefined })).expect(400); // thieu email
+      await post(s.cookie, body(ev.token, { contactEmail: 'khong-phai-email' })).expect(400);
       await post(s.cookie, { ...body(ev.token), role: 'admin' }).expect(400);
       await patchEvent(w, ev.id, { endAt: new Date(Date.now() - 8 * 24 * 3600e3), startAt: new Date(Date.now() - 9 * 24 * 3600e3), checkinOpenAt: new Date(Date.now() - 9 * 24 * 3600e3), checkinCloseAt: new Date(Date.now() - 8 * 24 * 3600e3) });
       expect((await post(s.cookie, body(ev.token)).expect(409)).body.code).toBe('APPEAL_EXPIRED');

@@ -16,6 +16,7 @@ export function Dashboard() {
   const [data, setData] = useState<Overview | null>(null);
   const [reminders, setReminders] = useState<Reminders | null>(null);
   const [error, setError] = useState('');
+  const [tableTab, setTableTab] = useState<'live' | 'recent'>('live');
 
   const load = useCallback(async () => {
     try {
@@ -72,16 +73,16 @@ export function Dashboard() {
         <div className="row" style={{ alignItems: 'stretch', marginBottom: 20 }}>
           {reminders.pendingReview.length > 0 && (
             <div className="card remind" style={{ flex: 1, margin: 0 }}>
-              <b>Sự kiện đã kết thúc, còn lượt chưa duyệt</b>
-              <ul>{reminders.pendingReview.map((r) => (
+              <b>Sự kiện đã kết thúc, còn lượt chưa duyệt</b> <span className="badge">{reminders.pendingReview.length}</span>
+              <ul className="remind-list">{reminders.pendingReview.map((r) => (
                 <li key={r.eventId}><Link to={`/su-kien/${r.eventId}/duyet`}>{r.title}</Link> — {r.pendingCount} lượt chờ (kết thúc {fmt(r.endAt)})</li>
               ))}</ul>
             </div>
           )}
           {reminders.appealsDue.length > 0 && (
             <div className={`card remind${reminders.appealsDue.some((a) => a.overdue) ? ' late' : ''}`} style={{ flex: 1, margin: 0 }}>
-              <b>Khiếu nại sắp hết hạn xử lý</b>
-              <ul>{reminders.appealsDue.map((a) => (
+              <b>Khiếu nại sắp hết hạn xử lý</b> <span className="badge">{reminders.appealsDue.length}</span>
+              <ul className="remind-list">{reminders.appealsDue.map((a) => (
                 <li key={a.appealId}>
                   <Link to="/khieu-nai">{a.fullName ?? a.mssv}</Link> ({a.mssv}) — {a.eventTitle}, {a.overdue ? <b>đã quá hạn {fmt(a.deadlineAt)}</b> : `hạn ${fmt(a.deadlineAt)}`}
                 </li>
@@ -121,8 +122,18 @@ export function Dashboard() {
           </div>
 
           <div className="card tablewrap">
-            <h2>Đang điểm danh {data.live.length > 0 && <span className="badge ok">trực tiếp</span>}</h2>
+            <div className="tabs" role="tablist">
+              <button role="tab" aria-selected={tableTab === 'live'} className={tableTab === 'live' ? 'on' : ''} onClick={() => setTableTab('live')}>
+                Đang điểm danh {data.live.length > 0 && <span className="badge ok">trực tiếp · {data.live.length}</span>}
+              </button>
+              <button role="tab" aria-selected={tableTab === 'recent'} className={tableTab === 'recent' ? 'on' : ''} onClick={() => setTableTab('recent')}>
+                Sự kiện gần đây ({data.recent.length})
+              </button>
+            </div>
+            {tableTab === 'live' && (
+              <>
             {data.live.length === 0 ? <p className="sub" style={{ margin: 0 }}>Hiện không có sự kiện nào đang mở điểm danh.</p> : (
+              <div className="scroll-table">
               <table>
                 <thead><tr><th>Sự kiện</th><th>Đơn vị</th><th>Điểm danh vào</th><th>Đúng giờ / trễ</th><th>Điểm danh ra</th></tr></thead>
                 <tbody>{data.live.map((e) => (
@@ -132,12 +143,14 @@ export function Dashboard() {
                   </tr>
                 ))}</tbody>
               </table>
+              </div>
             )}
-          </div>
-
-          <div className="card tablewrap">
-            <h2>Sự kiện gần đây</h2>
+              </>
+            )}
+            {tableTab === 'recent' && (
+              <>
             {data.recent.length === 0 ? <p className="sub" style={{ margin: 0 }}>Chưa có sự kiện nào.</p> : (
+              <div className="scroll-table">
               <table>
                 <thead><tr><th>Sự kiện</th><th>Đơn vị</th><th>Bắt đầu</th><th>Lượt điểm danh</th><th>Trạng thái</th></tr></thead>
                 <tbody>{data.recent.map((e) => (
@@ -147,6 +160,9 @@ export function Dashboard() {
                   </tr>
                 ))}</tbody>
               </table>
+              </div>
+            )}
+              </>
             )}
           </div>
           <p className="sub">Khoảng đang xem: {dmy(data.range.from)} – {dmy(data.range.to)}.</p>

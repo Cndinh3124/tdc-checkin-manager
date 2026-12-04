@@ -14,6 +14,10 @@ export interface AppEnv {
   globalRateLimitPerMin: number;
   // goc URL trang diem danh cong khai, dung de dung noi dung ma QR - dac ta 3.2
   publicBaseUrl: string;
+  // [BM] khoa ma hoa secret 2FA (AES-256-GCM) trong DB; rieng voi JWT / thiet bi de lo mot khoa khong keo theo khoa khac
+  totpEncKey: string;
+  // ai bat buoc dung 2FA: off (mac dinh, tuy chon) | school_admin | all. Chua bat 2FA thi chi duoc vao trang thiet lap.
+  require2fa: 'off' | 'school_admin' | 'all';
   // [BM] khoa HMAC ky cookie thiet bi (dac ta 4); rieng voi JWT de lo mot khoa khong keo theo khoa kia
   deviceSecret: string;
   // gioi han tan suat diem danh cong khai (dac ta 8.4); IP chi o muc chong DDoS vi nhieu may 4G/5G chung IPv4 qua CGNAT
@@ -73,6 +77,13 @@ export function loadEnv(src: NodeJS.ProcessEnv = process.env): AppEnv {
     throw new Error('DEVICE_SECRET qua yeu: can >= 32 ky tu ngau nhien');
   }
   if (deviceSecret === secret) throw new Error('DEVICE_SECRET phai khac JWT_ACCESS_SECRET');
+  const totpEncKey = required(src, 'TOTP_ENC_KEY');
+  if (totpEncKey.length < 32 || WEAK.test(totpEncKey)) {
+    throw new Error('TOTP_ENC_KEY qua yeu: can >= 32 ky tu ngau nhien');
+  }
+  if (totpEncKey === secret || totpEncKey === deviceSecret) throw new Error('TOTP_ENC_KEY phai khac JWT_ACCESS_SECRET va DEVICE_SECRET');
+  const require2fa = (src.REQUIRE_2FA || 'off').trim().toLowerCase();
+  if (!['off', 'school_admin', 'all'].includes(require2fa)) throw new Error('REQUIRE_2FA phai la off, school_admin hoac all');
   const password = required(src, 'DB_PASSWORD');
   if (nodeEnv === 'production' && WEAK.test(password)) {
     throw new Error('DB_PASSWORD qua yeu cho moi truong production');
@@ -103,6 +114,8 @@ export function loadEnv(src: NodeJS.ProcessEnv = process.env): AppEnv {
     // gioi han chung chi o muc chong DDoS (dac ta 8.4)
     globalRateLimitPerMin: toInt(src, 'GLOBAL_RATE_LIMIT_PER_MIN', 3000),
     deviceSecret,
+    totpEncKey,
+    require2fa: require2fa as AppEnv['require2fa'],
     publicDeviceRateLimitPerMin: toInt(src, 'PUBLIC_DEVICE_RATE_LIMIT_PER_MIN', 10),
     publicEditRateLimitPerHour: toInt(src, 'PUBLIC_EDIT_RATE_LIMIT_PER_HOUR', 5),
     publicIpRateLimitPerMin: toInt(src, 'PUBLIC_IP_RATE_LIMIT_PER_MIN', 20000),

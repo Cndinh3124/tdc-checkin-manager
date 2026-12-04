@@ -10,14 +10,35 @@ import { DataSource } from 'typeorm';
 import { appError } from '../common/errors';
 import { Event } from '../events/entities/event.entity';
 import { QrService } from '../events/qr.service';
-import { CODE_LOCK_MS, CODE_MAX_FAILS, EVENT_CODE_FAIL_LIMIT, EVENT_CODE_WINDOW_MS } from './public.constants';
+import { CODE_IP_MAX_FAILS, CODE_LOCK_MS, CODE_MAX_FAILS, EVENT_CODE_FAIL_LIMIT, EVENT_CODE_WINDOW_MS } from './public.constants';
+import { ipBucket } from './ip-bucket';
+import { RateLimitService } from './rate-limit.service';
 
 @Injectable()
 export class CodeGuardService {
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly qr: QrService,
+    private readonly limits: RateLimitService,
   ) {}
+
+  private ipKey(eventId: string, ip: string): string {
+    return `codeip:${eventId}:${ipBucket(ip)}`;
+  }
+
+  // [BM] IP da nhap sai qua nhieu lan o su kien nay -> chan truoc khi so sanh ma (ke ca ma dung), khong tinh vao tran chung
+  assertIpNotLocked(eventId: string, ip: string | null): void {
+    if (ip && this.limits.count(this.ipKey(eventId, ip)) >= CODE_IP_MAX_FAILS) {
+      throw appError(429, 'CODE_LOCKED', 'Bạn đã nhập sai mã quá nhiều lần, vui lòng thử lại sau 15 phút.');
+    }
+  }
+
+  // Ghi mot lan sai: vua dem theo IP vua cong vao tran chung. Chi goi khi IP chua bi chan (assertIpNotLocked) nen moi IP
+  // chi cong toi da CODE_IP_MAX_FAILS vao tran chung trong moi cua so khoa.
+  async recordFailure(eventId: string, ip: string | null, now: Date): Promise<void> {
+    if (ip) this.limits.hit(this.ipKey(eventId, ip), CODE_IP_MAX_FAILS, CODE_LOCK_MS);
+    await this.recordEventFailure(eventId, now);
+  }
 
   async assertEventNotPaused(eventId: string, now: Date): Promise<void> {
     const since = new Date(now.getTime() - EVENT_CODE_WINDOW_MS);

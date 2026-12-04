@@ -6,6 +6,10 @@ import { useAuth } from '../auth';
 import { LogoTrio } from '../components/Brand';
 import { UserMenu } from '../components/UserMenu';
 
+// Vai tro bat buoc 2FA ma chua bat: chi duoc vao trang thiet lap (API cung chan 403 TWO_FACTOR_SETUP_REQUIRED)
+export const needsTwoFactorSetup = (u: { twoFactorRequired?: boolean; twoFactorEnabled: boolean }) => !!u.twoFactorRequired && !u.twoFactorEnabled;
+const TWO_FACTOR_PATH = '/xac-thuc-2-buoc';
+
 // Man chi Doan truong: API da chan 403, day chi de khong hien man trong (dac ta 8.2)
 export function RequireAdmin() {
   const { user } = useAuth();
@@ -18,6 +22,7 @@ export function RequireAuth() {
   if (loading) return <div className="content">Đang tải…</div>;
   if (!user) return <Navigate to="/dang-nhap" replace />;
   if (user.mustChangePassword) return <Navigate to="/doi-mat-khau" replace />;
+  if (needsTwoFactorSetup(user)) return <Navigate to={TWO_FACTOR_PATH} replace />;
   return <Outlet />;
 }
 
@@ -30,13 +35,13 @@ export function Layout() {
 
   // so nhac viec canh muc Tong quan; cap nhat moi lan doi man
   useEffect(() => {
-    if (!user || user.mustChangePassword) return;
+    if (!user || user.mustChangePassword || needsTwoFactorSetup(user)) return;
     api<Reminders>('GET', '/admin/dashboard/reminders').then((r) => setDue(r.pendingReview.length + r.appealsDue.length)).catch(() => {});
   }, [user, pathname]);
 
   // so thong bao chua doc: lay lai khi doi man hoac khi trang Thong bao danh dau da doc
   useEffect(() => {
-    if (!user || user.mustChangePassword) return;
+    if (!user || user.mustChangePassword || needsTwoFactorSetup(user)) return;
     const refresh = () => api<{ unread: number }>('GET', '/admin/notifications/unread-count').then((r) => setUnread(r.unread)).catch(() => {});
     refresh();
     window.addEventListener('notifications-changed', refresh);
@@ -44,7 +49,7 @@ export function Layout() {
   }, [user, pathname]);
 
   // ten don vi cho menu tai khoan (API tra 404 neu ngoai pham vi, nhung day la don vi cua chinh minh)
-  const unitId = user && !user.mustChangePassword ? user.unitId : null;
+  const unitId = user && !user.mustChangePassword && !needsTwoFactorSetup(user) ? user.unitId : null;
   useEffect(() => {
     setUnitName(null);
     if (!unitId) return;
@@ -55,6 +60,10 @@ export function Layout() {
   if (!user) return <Navigate to="/dang-nhap" replace />;
   // [BM] TK moi tao bat buoc doi mat khau truoc khi dung cac man khac (API cung chan)
   if (user.mustChangePassword && pathname !== '/doi-mat-khau') return <Navigate to="/doi-mat-khau" replace />;
+  // [BM] vai tro bat buoc 2FA: phai bat truoc khi dung cac man khac (sau khi da doi mat khau)
+  if (!user.mustChangePassword && needsTwoFactorSetup(user) && pathname !== TWO_FACTOR_PATH && pathname !== '/doi-mat-khau') {
+    return <Navigate to={TWO_FACTOR_PATH} replace />;
+  }
 
   return (
     <div className="shell">
@@ -68,6 +77,12 @@ export function Layout() {
         <div className="group">Điểm danh</div>
         <NavLink to="/su-kien">Sự kiện</NavLink>
         <NavLink to="/khieu-nai">Khiếu nại</NavLink>
+        <div className="group">Đoàn - Hội phí</div>
+        <NavLink to="/doan-hoi-phi" end>Tổng kết kinh phí</NavLink>
+        <NavLink to="/doan-hoi-phi/du-tru">Dự trù kinh phí</NavLink>
+        <NavLink to="/doan-hoi-phi/de-nghi-chi">Đề nghị chi</NavLink>
+        <NavLink to="/doan-hoi-phi/ngoai-ke-hoach">Chi ngoài kế hoạch</NavLink>
+        {user.role === 'SCHOOL_ADMIN' && <NavLink to="/doan-hoi-phi/nguoi-ky">Người ký phiếu</NavLink>}
         <div className="group">Sinh viên</div>
         <NavLink to="/sinh-vien">Hồ sơ sinh viên</NavLink>
         <NavLink to="/bao-cao">Báo cáo ĐRL</NavLink>
@@ -84,6 +99,7 @@ export function Layout() {
         )}
         <div className="group">Tài khoản</div>
         <NavLink to="/doi-mat-khau">Đổi mật khẩu</NavLink>
+        <NavLink to={TWO_FACTOR_PATH}>Xác thực 2 bước</NavLink>
       </nav>
       <div className="main">
         <header className="top">

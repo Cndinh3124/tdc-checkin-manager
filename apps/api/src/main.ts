@@ -1,3 +1,7 @@
+// @author    Cndinh3124 (Dinh Cong Nguyen)
+// @project   TDC-QR-Events
+// @copyright (c) 2026 Cndinh3124. All rights reserved.
+
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';

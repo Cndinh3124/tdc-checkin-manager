@@ -10,6 +10,7 @@ process.env.COOKIE_SECURE = 'false';
 process.env.LOGIN_RATE_LIMIT_PER_MIN = '1000';
 process.env.GLOBAL_RATE_LIMIT_PER_MIN = '100000';
 process.env.DEVICE_SECRET = 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3';
+process.env.TOTP_ENC_KEY = 'Pw5nT2xQ8mYc4Vb7Lk1ZrHd9FgJsAeUo3XiMq6BtWv0';
 process.env.FLAG_WORKER_ENABLED = 'false'; // test tu goi worker bang tay
 // gioi han diem danh cong khai de rong cho test thong thuong; test gioi han tu dat gia tri nho
 process.env.PUBLIC_DEVICE_RATE_LIMIT_PER_MIN = '1000';

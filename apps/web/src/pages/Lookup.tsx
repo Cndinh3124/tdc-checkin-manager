@@ -51,8 +51,8 @@ export function Lookup() {
         )}
         {items && items.length > 0 && (
           <section className="pub-card">
-            <h2>Các lượt điểm danh</h2>
-            <ul className="history">
+            <h2>Các lượt điểm danh ({items.length})</h2>
+            <ul className="history scroll-list tall">
               {items.map((i, n) => (
                 <li key={n}>
                   <b>{i.eventTitle}</b>
@@ -73,7 +73,7 @@ export function Lookup() {
         {appeals.length > 0 && (
           <section className="pub-card">
             <h2>Khiếu nại của bạn</h2>
-            <ul className="history">
+            <ul className="history scroll-list">
               {appeals.map((a) => {
                 const [label, tone] = APPEAL_STATUS[a.status];
                 return (

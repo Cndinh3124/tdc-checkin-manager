@@ -155,6 +155,22 @@ describe('Muc kiem soat Manh', () => {
       expect(await rows(ev.id)).toBe(0);
     });
 
+    it('[BM] mot IP sai qua 30 lan: bi chan 429 CODE_LOCKED ke ca ma dung, doi cookie khong giup; chi cong 30 vao tran chung', async () => {
+      const ev = await strong();
+      const bad = wrongCode(ev.verifyCode!);
+      // 6 thiet bi moi x 5 lan sai (moi thiet bi toi da 5 lan) = 30 lan tu cung mot IP
+      for (let d = 0; d < 6; d++) {
+        const cookie = await deviceCookie(app, ev.token);
+        for (let i = 0; i < 5; i++) await postCheckin(app, cookie, checkinBody(w, ev.token, { ...HERE, verifyCode: bad })).expect(400);
+      }
+      const fresh = await deviceCookie(app, ev.token);
+      const res = await postCheckin(app, fresh, checkinBody(w, ev.token, { ...HERE, verifyCode: ev.verifyCode })).expect(429);
+      expect(res.body.code).toBe('CODE_LOCKED');
+      expect(await rows(ev.id)).toBe(0);
+      const [row] = await w.ds.query('SELECT fail_count AS n FROM event_code_failures WHERE event_id = ?', [ev.id]);
+      expect(Number(row.n)).toBe(30); // bi chan thi khong cong them vao tran chung
+    });
+
     it('ma sai duoc tinh vao tran chung cua su kien (bang event_code_failures tang)', async () => {
       const ev = await strong();
       const cookie = await deviceCookie(app, ev.token);

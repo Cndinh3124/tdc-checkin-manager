@@ -26,7 +26,7 @@ Cần Node 22 và MySQL 8.4 (hoặc MariaDB 10.11 để thử).
 
 ```bash
 npm install
-cp .env.example apps/api/.env      # điền DB_PASSWORD, JWT_ACCESS_SECRET và DEVICE_SECRET (mỗi khóa: openssl rand -base64 48, hai khóa phải khác nhau)
+cp .env.example apps/api/.env      # điền DB_PASSWORD, JWT_ACCESS_SECRET, DEVICE_SECRET và TOTP_ENC_KEY (mỗi khóa: openssl rand -base64 48, ba khóa phải khác nhau)
                                    # PUBLIC_BASE_URL = gốc URL trang điểm danh, được in vào mã QR (production bắt buộc, https)
 npm run build
 npm run -w apps/api migration:run  # tạo bảng + nạp Đoàn trường, 9 khoa, cấu hình mặc định

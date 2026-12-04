@@ -154,7 +154,7 @@ describe('Xac thuc quan tri', () => {
   });
 
   it('khoi dong: bi mat JWT yeu / thieu -> tu choi chay', () => {
-    const base = { DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3' };
+    const base = { DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3', TOTP_ENC_KEY: 'Pw5nT2xQ8mYc4Vb7Lk1ZrHd9FgJsAeUo3XiMq6BtWv0' };
     expect(() => loadEnv({ ...base } as any)).toThrow(/JWT_ACCESS_SECRET/);
     expect(() => loadEnv({ ...base, JWT_ACCESS_SECRET: 'ngan' } as any)).toThrow(/qua yeu/);
     expect(() => loadEnv({ ...base, JWT_ACCESS_SECRET: 'changeme-changeme-changeme-changeme-0000' } as any)).toThrow(/qua yeu/);
@@ -164,7 +164,7 @@ describe('Xac thuc quan tri', () => {
   it('[BM] khoi dong production: nghe vong lap ma thieu TRUST_PROXY -> tu choi chay (IP se sai)', () => {
     const prod = {
       NODE_ENV: 'production', DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', PUBLIC_BASE_URL: 'https://x.example.vn',
-      JWT_ACCESS_SECRET: 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3',
+      JWT_ACCESS_SECRET: 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv', DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3', TOTP_ENC_KEY: 'Pw5nT2xQ8mYc4Vb7Lk1ZrHd9FgJsAeUo3XiMq6BtWv0',
     };
     expect(() => loadEnv({ ...prod } as any)).toThrow(/TRUST_PROXY/);
     expect(() => loadEnv({ ...prod, TRUST_PROXY: 'false' } as any)).toThrow(/TRUST_PROXY/);
@@ -173,9 +173,23 @@ describe('Xac thuc quan tri', () => {
     expect(() => loadEnv({ ...prod, NODE_ENV: 'development' } as any)).not.toThrow();
   });
 
+  it('[BM] khoi dong: TOTP_ENC_KEY thieu / yeu / trung khoa khac -> tu choi chay; REQUIRE_2FA mac dinh off', () => {
+    const jwt = 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv';
+    const base = { DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', JWT_ACCESS_SECRET: jwt, DEVICE_SECRET: 'Kd83mZq1Wx7Lp4Vn9Rt2Yb6Hc0FgJsUeAoXiMq5Bv3' };
+    expect(() => loadEnv({ ...base } as any)).toThrow(/TOTP_ENC_KEY/);
+    expect(() => loadEnv({ ...base, TOTP_ENC_KEY: 'ngan' } as any)).toThrow(/TOTP_ENC_KEY qua yeu/);
+    expect(() => loadEnv({ ...base, TOTP_ENC_KEY: 'changeme-changeme-changeme-changeme-0000' } as any)).toThrow(/TOTP_ENC_KEY qua yeu/);
+    expect(() => loadEnv({ ...base, TOTP_ENC_KEY: jwt } as any)).toThrow(/khac JWT_ACCESS_SECRET/);
+    expect(() => loadEnv({ ...base, TOTP_ENC_KEY: base.DEVICE_SECRET } as any)).toThrow(/khac JWT_ACCESS_SECRET/);
+    const ok = { ...base, TOTP_ENC_KEY: 'Pw5nT2xQ8mYc4Vb7Lk1ZrHd9FgJsAeUo3XiMq6BtWv0' };
+    expect(loadEnv(ok as any).require2fa).toBe('off');
+    expect(loadEnv({ ...ok, REQUIRE_2FA: 'School_Admin' } as any).require2fa).toBe('school_admin');
+    expect(() => loadEnv({ ...ok, REQUIRE_2FA: 'moi-nguoi' } as any)).toThrow(/REQUIRE_2FA/);
+  });
+
   it('[BM] khoi dong: DEVICE_SECRET thieu / yeu / trung khoa JWT -> tu choi chay', () => {
     const jwt = 'x7Qm2Vb9Lk4Zp8Wt3Rn6Yc1Hd5Fg0JsAeUo7XiMq2Bv';
-    const base = { DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', JWT_ACCESS_SECRET: jwt };
+    const base = { DB_HOST: 'h', DB_USER: 'u', DB_PASSWORD: 'p-dai-du-manh-123', DB_NAME: 'd', JWT_ACCESS_SECRET: jwt, TOTP_ENC_KEY: 'Pw5nT2xQ8mYc4Vb7Lk1ZrHd9FgJsAeUo3XiMq6BtWv0' };
     expect(() => loadEnv({ ...base } as any)).toThrow(/DEVICE_SECRET/);
     expect(() => loadEnv({ ...base, DEVICE_SECRET: 'ngan' } as any)).toThrow(/DEVICE_SECRET qua yeu/);
     expect(() => loadEnv({ ...base, DEVICE_SECRET: 'changeme-changeme-changeme-changeme-0000' } as any)).toThrow(/DEVICE_SECRET qua yeu/);

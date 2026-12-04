@@ -1,14 +1,15 @@
 // API xac thuc quan tri - /api/admin/auth
-import { Body, Controller, Get, HttpCode, Inject, Patch, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Patch, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { APP_ENV } from '../config/app-config.module';
 import { AppEnv } from '../config/env';
-import { AllowPasswordChange, CurrentUser, Public } from '../common/decorators';
+import { AllowPasswordChange, AllowTwoFactorSetup, CurrentUser, Public } from '../common/decorators';
 import { CurrentUser as CurrentUserType } from '../common/current-user';
 import { Err } from '../common/errors';
 import { AuthService } from './auth.service';
-import { ChangePasswordDto, LoginDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto, TwoFactorCodeDto, TwoFactorConfirmDto, TwoFactorLoginDto } from './dto/auth.dto';
+import { TwoFactorService } from './two-factor.service';
 import { REFRESH_TTL_MS } from './token.service';
 
 const COOKIE = 'tdc_rt';
@@ -18,6 +19,7 @@ const COOKIE_PATH = '/api/admin/auth'; // [BM] cookie chi gui toi nhom API nay
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly twoFactor: TwoFactorService,
     @Inject(APP_ENV) private readonly env: AppEnv,
   ) {}
 
@@ -28,6 +30,19 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.login(dto.email, dto.password, req.ip || '');
+    // TK bat 2FA: chua co phien, khong dat cookie; client nop ma o /login/2fa
+    if ('twoFactorRequired' in r) return r;
+    this.setCookie(res, r.refreshToken);
+    return { accessToken: r.accessToken, user: r.user };
+  }
+
+  // [BM] buoc 2 dang nhap: cung gioi han tan suat voi dang nhap
+  @Public()
+  @Throttle({ default: { limit: () => Number(process.env.LOGIN_RATE_LIMIT_PER_MIN || 5), ttl: 60000 } })
+  @Post('login/2fa')
+  @HttpCode(200)
+  async loginTwoFactor(@Body() dto: TwoFactorLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const r = await this.auth.loginTwoFactor(dto.challengeToken, { code: dto.code, recoveryCode: dto.recoveryCode }, req.ip || '');
     this.setCookie(res, r.refreshToken);
     return { accessToken: r.accessToken, user: r.user };
   }
@@ -52,6 +67,7 @@ export class AuthController {
   }
 
   @AllowPasswordChange()
+  @AllowTwoFactorSetup()
   @Get('me')
   me(@CurrentUser() user: CurrentUserType) {
     return this.auth.me(user);
@@ -67,6 +83,44 @@ export class AuthController {
     const r = await this.auth.changePassword(user, dto.currentPassword, dto.newPassword);
     this.setCookie(res, r.refreshToken);
     return { accessToken: r.accessToken, user: r.user };
+  }
+
+  // ---- 2FA (TOTP): thiet lap / tat / ma khoi phuc ----
+
+  @AllowTwoFactorSetup()
+  @Get('2fa')
+  twoFactorStatus(@CurrentUser() user: CurrentUserType) {
+    return this.twoFactor.status(user);
+  }
+
+  // [BM] secret + QR chi tra mot lan luc thiet lap, khong cache
+  @AllowTwoFactorSetup()
+  @Header('Cache-Control', 'no-store')
+  @Post('2fa/setup')
+  @HttpCode(200)
+  twoFactorSetup(@CurrentUser() user: CurrentUserType) {
+    return this.twoFactor.beginSetup(user);
+  }
+
+  @AllowTwoFactorSetup()
+  @Header('Cache-Control', 'no-store')
+  @Post('2fa/enable')
+  @HttpCode(200)
+  twoFactorEnable(@CurrentUser() user: CurrentUserType, @Body() dto: TwoFactorCodeDto) {
+    return this.twoFactor.enable(user, dto.code);
+  }
+
+  @Post('2fa/disable')
+  @HttpCode(204)
+  async twoFactorDisable(@CurrentUser() user: CurrentUserType, @Body() dto: TwoFactorConfirmDto) {
+    await this.twoFactor.disable(user, dto.password, { code: dto.code, recoveryCode: dto.recoveryCode });
+  }
+
+  @Header('Cache-Control', 'no-store')
+  @Post('2fa/recovery-codes')
+  @HttpCode(200)
+  twoFactorRecovery(@CurrentUser() user: CurrentUserType, @Body() dto: TwoFactorConfirmDto) {
+    return this.twoFactor.regenerate(user, dto.password, { code: dto.code, recoveryCode: dto.recoveryCode });
   }
 
   private setCookie(res: Response, token: string) {

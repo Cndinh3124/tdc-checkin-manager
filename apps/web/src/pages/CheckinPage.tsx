@@ -328,7 +328,7 @@ const APPEAL_STATUS: Record<MyAppeal['status'], [string, string]> = { PENDING: [
 function AppealSection({ token, info, faculties, ticket }: { token: string; info: TokenInfo; faculties: Faculty[]; ticket: Ticket | null }) {
   const [open, setOpen] = useState(false);
   const [mine, setMine] = useState<MyAppeal[]>([]);
-  const [f, setF] = useState({ type: (ticket ? 'WRONG_INFO' : 'NO_CHECKIN') as AppealType, content: '', mssv: '', fullName: '', facultyUnitId: '' });
+  const [f, setF] = useState({ type: (ticket ? 'WRONG_INFO' : 'NO_CHECKIN') as AppealType, content: '', contactEmail: '', mssv: '', fullName: '', facultyUnitId: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const key = useRef(uuid4());
@@ -341,7 +341,7 @@ function AppealSection({ token, info, faculties, ticket }: { token: string; info
     setError('');
     try {
       await sendAppeal({
-        token, idempotencyKey: key.current, type: f.type, content: f.content,
+        token, idempotencyKey: key.current, type: f.type, content: f.content, contactEmail: f.contactEmail.trim(),
         // chua co luot tren thiet bi nay thi phai khai danh tinh
         ...(ticket ? {} : { mssv: f.mssv.trim().toUpperCase(), fullName: f.fullName, facultyUnitId: f.facultyUnitId }),
       });
@@ -385,6 +385,8 @@ function AppealSection({ token, info, faculties, ticket }: { token: string; info
                 </select></label>
             </>
           )}
+          <label className="field"><span>Email liên hệ *</span>
+            <input type="email" required maxLength={120} autoComplete="email" placeholder="ten@gmail.com" value={f.contactEmail} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} /></label>
           <label className="field"><span>Nội dung (10–1000 ký tự)</span>
             <textarea rows={4} required minLength={10} maxLength={1000} value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} /></label>
           <button className="btn primary pub-btn" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi khiếu nại'}</button>

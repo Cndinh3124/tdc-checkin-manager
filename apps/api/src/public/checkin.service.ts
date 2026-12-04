@@ -101,7 +101,7 @@ export class CheckinService {
     // B3c [NV] 5.3: cung dien thoai (fingerprint + IP) da diem danh cho nguoi khac trong su kien nay -> tu choi
     await this.assertNotSharedPhone(event, device, ctx, dto);
     // B3d [NV] 5.2: muc Ma 4 so / Manh = phai nhap ma 4 so do BTC doc tai cho ngay luc diem danh vao
-    if (needsEntryCode(event.controlLevel)) await this.verifyEntryCode(event, device, dto.verifyCode, now);
+    if (needsEntryCode(event.controlLevel)) await this.verifyEntryCode(event, device, dto.verifyCode, ctx.ip, now);
     // B4: ghi (UNIQUE event_id + device_id la chot cuoi chong ghi trung)
     const row = this.buildRow(event, device, ctx, dto, mssv, now);
     row.distanceM = distanceM;
@@ -128,7 +128,7 @@ export class CheckinService {
     if (att.checkoutAt) return this.checkoutReplay(att, dto.idempotencyKey);
     // [NV] 5.3: diem danh ra cung phai co mat tai cho
     assertInsideRadius(event, dto);
-    if (needsCheckoutCode(event.controlLevel)) await this.verifyCode(event, att, dto.verifyCode, now);
+    if (needsCheckoutCode(event.controlLevel)) await this.verifyCode(event, att, dto.verifyCode, ctx.ip, now);
 
     const done = await withRetry(() => this.ds.transaction((m) => this.writeCheckout(m, event, att, dto.idempotencyKey, now)));
     if (!done) {
@@ -220,12 +220,13 @@ export class CheckinService {
   }
 
   // [BM] thu tu: bat buoc co ma -> tran su kien -> lay phieu cua luot -> so sanh -> ghi nhan that bai
-  private async verifyCode(event: Event, att: Attendance, code: string | undefined, now: Date): Promise<void> {
+  private async verifyCode(event: Event, att: Attendance, code: string | undefined, ip: string | null, now: Date): Promise<void> {
     if (!code) throw Err.bad('VERIFY_CODE_REQUIRED', 'Cần nhập mã 4 số do ban tổ chức đọc tại chỗ.');
+    this.codes.assertIpNotLocked(event.id, ip);
     await this.codes.assertEventNotPaused(event.id, now);
     await this.codes.takeTicket(att.id, now);
     if (this.codes.matches(event, code)) return;
-    await this.codes.recordEventFailure(event.id, now);
+    await this.codes.recordFailure(event.id, ip, now);
     const attemptsLeft = await this.codes.attemptsLeft(att.id);
     throw new HttpException(
       { statusCode: 400, code: 'VERIFY_CODE_INVALID', message: 'Mã 4 số không đúng.', attemptsLeft },
@@ -237,9 +238,11 @@ export class CheckinService {
   //  1. tran chung cua su kien trong DB (nhu luc diem danh ra) - cookie thiet bi tao mien phi nen day la lop chinh;
   //  2. toi da CODE_MAX_FAILS lan thu / thiet bi / su kien roi khoa CODE_LOCK_MS (dem trong bo nho, phieu lay TRUOC khi so sanh
   //     nen gui song song cung khong vuot);
-  //  3. giu nguyen gioi han tan suat theo thiet bi / IP o PublicGuard.
-  private async verifyEntryCode(event: Event, device: DeviceIdentity, code: string | undefined, now: Date): Promise<void> {
+  //  3. toi da CODE_IP_MAX_FAILS lan sai / IP / su kien (CodeGuardService.assertIpNotLocked); moi IP chi cong tung do vao tran chung;
+//  4. giu nguyen gioi han tan suat theo thiet bi / IP o PublicGuard.
+  private async verifyEntryCode(event: Event, device: DeviceIdentity, code: string | undefined, ip: string | null, now: Date): Promise<void> {
     if (!code) throw Err.bad('VERIFY_CODE_REQUIRED', 'Cần nhập mã 4 số do ban tổ chức đọc tại chỗ.');
+    this.codes.assertIpNotLocked(event.id, ip);
     await this.codes.assertEventNotPaused(event.id, now);
     const key = `entrycode:${event.id}:${device.id}`;
     if (this.limits.hit(key, CODE_MAX_FAILS, CODE_LOCK_MS) !== null) {
@@ -249,7 +252,7 @@ export class CheckinService {
       this.limits.delete(key);
       return;
     }
-    await this.codes.recordEventFailure(event.id, now);
+    await this.codes.recordFailure(event.id, ip, now);
     throw new HttpException(
       { statusCode: 400, code: 'VERIFY_CODE_INVALID', message: 'Mã 4 số không đúng.', attemptsLeft: Math.max(0, CODE_MAX_FAILS - this.limits.count(key)) },
       400,

@@ -2,6 +2,8 @@
   "name": "@tdc/web",
   "version": "0.1.0",
   "private": true,
+  "author": "Cndinh3124",
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "vite",

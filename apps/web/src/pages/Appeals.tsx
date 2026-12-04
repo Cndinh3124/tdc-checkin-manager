@@ -39,6 +39,7 @@ export function Appeals() {
         {!data && !error && <p>Đang tải…</p>}
         {data && data.items.length === 0 && <p className="sub" style={{ margin: 0 }}>Không có khiếu nại nào.</p>}
         {data && data.items.length > 0 && (
+          <div className="scroll-table">
           <table>
             <thead><tr><th>Sinh viên</th><th>Sự kiện</th><th>Loại / nội dung</th><th>Hạn</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>
@@ -46,7 +47,7 @@ export function Appeals() {
                 const [label, tone] = TONE[a.status];
                 return (
                   <tr key={a.id}>
-                    <td><b>{a.fullName ?? '—'}</b><br /><span className="mono">{a.mssv}</span></td>
+                    <td><b>{a.fullName ?? '—'}</b><br /><span className="mono">{a.mssv}</span>{a.contactEmail && <><br /><a href={`mailto:${a.contactEmail}`}>{a.contactEmail}</a></>}</td>
                     <td><Link to={`/su-kien/${a.event.id}/duyet`}>{a.event.title}</Link></td>
                     <td style={{ maxWidth: 360 }}><b>{APPEAL_TYPE_LABEL[a.type]}</b><br />{a.content}{a.resolutionNote && <><br /><i>Xử lý: {a.resolutionNote}</i></>}</td>
                     <td>{a.status === 'PENDING' ? `${fmt(a.deadlineAt)} (${daysLeft(a.deadlineAt) > 0 ? `còn ${daysLeft(a.deadlineAt)} ngày` : 'quá hạn'})` : '—'}</td>
@@ -57,6 +58,7 @@ export function Appeals() {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </div>
       {target && <HandleDialog appeal={target} onClose={() => setTarget(null)} onDone={load} onCreate={() => { setCreating(target); setTarget(null); }} />}
@@ -96,7 +98,7 @@ function HandleDialog({ appeal, onClose, onDone, onCreate }: { appeal: AppealIte
 
   return (
     <Dialog title={`Khiếu nại của ${appeal.fullName ?? appeal.mssv}`} onClose={onClose}>
-      <p><b>{APPEAL_TYPE_LABEL[appeal.type]}</b><br />{appeal.content}</p>
+      <p><b>{APPEAL_TYPE_LABEL[appeal.type]}</b><br />{appeal.content}{appeal.contactEmail && <><br />Email liên hệ: <a href={`mailto:${appeal.contactEmail}`}>{appeal.contactEmail}</a></>}</p>
       <form onSubmit={submit}>
         {error && <div className="error" role="alert">{error}</div>}
         <label className="check"><input type="radio" checked={mode === 'REJECT'} onChange={() => setMode('REJECT')} /> Từ chối khiếu nại</label>

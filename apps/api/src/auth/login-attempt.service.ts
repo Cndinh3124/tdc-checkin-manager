@@ -3,6 +3,7 @@
 // (email admin doan duoc). Dem theo cap (tai khoan, IP) thi chi IP cua ke tan cong bi chan.
 // Bo dem nam trong bo nho (mot ban backend); khoa toan tai khoan o DB la lop phong ngu thu hai.
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { ipBucket } from '../public/ip-bucket';
 import { RateLimitService } from '../public/rate-limit.service';
 
 export const IP_MAX_FAILED = 5; // sai 5 lan tu mot IP voi mot tai khoan -> IP do bi chan
@@ -17,7 +18,7 @@ export class LoginAttemptService implements OnModuleDestroy {
   }
 
   private key(email: string, ip: string): string {
-    return `login:${email.trim().toLowerCase()}:${ip}`;
+    return `login:${email.trim().toLowerCase()}:${ipBucket(ip)}`; // IPv6 gom /64 de doi dia chi trong dai khong lach duoc gioi han
   }
 
   isBlocked(email: string, ip: string): boolean {

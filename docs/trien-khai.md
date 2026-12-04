@@ -24,10 +24,13 @@ Sao `.env.example` thành `.env` (không commit). Các giá trị production:
 | `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | thông tin CSDL (xem mục 4) |
 | `DB_SSL` | `true` nếu CSDL ở máy khác / dịch vụ thuê |
 | `JWT_ACCESS_SECRET`, `DEVICE_SECRET` | mỗi khóa ≥ 32 ký tự ngẫu nhiên, **hai khóa khác nhau**: `openssl rand -base64 48` |
+| `TOTP_ENC_KEY` | khóa thứ ba, ≥ 32 ký tự ngẫu nhiên, **khác hai khóa trên**: mã hóa mã 2FA trong CSDL. **Bắt buộc**, thiếu thì API không khởi động |
+| `REQUIRE_2FA` | `off` (mặc định, 2FA tùy chọn) / `school_admin` (bắt buộc với QTV Đoàn trường) / `all` |
 | `COOKIE_SECURE` | `true` |
 | `TRUST_PROXY` | `true` (đã đặt sẵn trong `docker-compose.yml`) để lấy đúng IP sau nginx |
 | `PUBLIC_BASE_URL` | `https://diemdanh.tdc.edu.vn` (được in vào mã QR; sai sẽ làm QR không dùng được) |
 
+Đổi `TOTP_ENC_KEY` làm mọi tài khoản đã bật 2FA không dùng được mã cũ: phải reset 2FA cho từng người (`npm run -w apps/api reset-2fa -- --email ...`).
 Đổi `JWT_ACCESS_SECRET` sẽ đăng xuất mọi người; đổi `DEVICE_SECRET` làm sinh viên bị coi là thiết bị mới. Đừng đổi giữa đợt điểm danh.
 
 ## 3. Dựng và chạy
@@ -128,3 +131,12 @@ Xem `loadtest/README.md` (k6: 2.000 sinh viên trong 3 phút rồi đợt đỉn
 - **Nền bản đồ CARTO** (dữ liệu OpenStreetMap): môi trường thử không ra Internet nên chưa thấy ảnh nền thật; CSP đã cho phép `*.basemaps.cartocdn.com`. Đổi từ `tile.openstreetmap.org` vì một số nhà mạng Việt Nam chặn tên miền này (DNS trả 127.0.0.1 + reset TLS).
 - **iOS Safari / Android Chrome thật**: mới thử bằng Chromium giả lập điện thoại.
 - **Tải thật** (k6) chưa chạy trên máy chủ thật; số đo ở `docs/nhat-ky/giai-doan-5.md` là trên máy dev.
+
+
+## Xác thực 2 bước (2FA) cho tài khoản quản trị
+
+- Dùng mã 6 số từ ứng dụng trên điện thoại (Google Authenticator, Microsoft Authenticator, Authy…, không cần tài khoản). Mỗi người tự bật ở mục **Xác thực 2 bước** (menu trái) và lưu 10 mã khôi phục.
+- **Nâng cấp máy chủ đang chạy**: thêm `TOTP_ENC_KEY=<openssl rand -base64 48>` vào `.env` **trước** khi triển khai bản mới (thiếu thì API không khởi động); migration `1794700000000-two-factor` tự chạy. Để `REQUIRE_2FA=off` lúc đầu, cho các Đoàn trường bật xong rồi mới đổi sang `school_admin` (tài khoản chưa bật sẽ chỉ vào được trang thiết lập).
+- Máy chủ dựng bằng Terraform mới sẽ tự có khóa này (SSM `totp-enc-key`) và `REQUIRE_2FA=school_admin`. Máy cũ: `terraform apply` chỉ tạo tham số SSM mới, `.env` trên máy cần thêm tay như trên.
+- **Mất điện thoại**: dùng mã khôi phục; hết mã thì QTV Đoàn trường khác bấm **Đặt lại 2FA** ở mục Tài khoản quản trị. Không còn QTV nào: trên máy chủ chạy `npm run -w apps/api reset-2fa -- --email a@tdc.edu.vn` (xóa 2FA, đăng xuất mọi phiên, ghi nhật ký `CLI_TWO_FACTOR_RESET`).
+- Giờ máy chủ phải đúng (NTP/chrony); điện thoại lệch quá ±30 giây sẽ bị từ chối mã.

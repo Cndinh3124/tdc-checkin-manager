@@ -67,5 +67,6 @@ export const as = (app: INestApplication, s: Session) => ({
   get: (u: string) => request(app.getHttpServer()).get(u).set('Authorization', `Bearer ${s.token}`),
   post: (u: string) => request(app.getHttpServer()).post(u).set('Authorization', `Bearer ${s.token}`),
   patch: (u: string) => request(app.getHttpServer()).patch(u).set('Authorization', `Bearer ${s.token}`),
+  put: (u: string) => request(app.getHttpServer()).put(u).set('Authorization', `Bearer ${s.token}`),
   del: (u: string) => request(app.getHttpServer()).delete(u).set('Authorization', `Bearer ${s.token}`),
 });

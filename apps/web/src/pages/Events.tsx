@@ -135,6 +135,7 @@ export function Events() {
         )}
         {data && data.items.length > 0 && (
           <div className="tablewrap">
+            <div className="scroll-table">
             <table>
               <thead>
                 <tr><th>Tên sự kiện</th><th>Đơn vị</th><th>Bắt đầu</th><th>Điểm RL</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr>
@@ -160,6 +161,7 @@ export function Events() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
         {data && <Pagination page={data.page} total={data.total} limit={data.limit} onPage={(p) => setParam({ page: String(p) }, false)} />}

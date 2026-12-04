@@ -1,6 +1,8 @@
 {
   "name": "tdc-qr-events",
   "private": true,
+  "author": "Cndinh3124",
+  "license": "UNLICENSED",
   "workspaces": [
     "apps/*"
   ],

@@ -12,6 +12,7 @@ const admin: User = {
   role: 'SCHOOL_ADMIN',
   unitId: 'u1',
   mustChangePassword: false,
+  twoFactorEnabled: false,
 };
 
 function setup(over: Partial<{ user: User; unitName: string | null; onSignOut: () => void }> = {}) {

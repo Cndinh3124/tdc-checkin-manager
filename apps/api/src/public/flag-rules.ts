@@ -1,5 +1,5 @@
 // Ham thuan cho luat gan co va chuan hoa du lieu diem danh (khong cham DB) - dac ta 3.8, 5.3
-import { BURST_MIN_MSSV, BURST_WINDOW_MS } from './public.constants';
+import { BURST_MIN_MSSV, BURST_WINDOW_MS, SHARED_PHONE_RADIUS_M, SHARED_PHONE_WINDOW_MS } from './public.constants';
 
 // [NV] 3.8: bo khoang trang, chu hoa truoc khi kiem tra va luu
 export function normalizeMssv(raw: string): string {
@@ -59,4 +59,57 @@ export function findBurst(rows: BurstRow[], pivotId: string): string[] {
     }
   }
   return [...hit];
+}
+
+// ---------- Dung chung dien thoai (diem danh ho) ----------
+
+export type DeviceRole = 'OWNER' | 'SUSPECT' | 'UNKNOWN';
+
+export interface OwnerCandidate {
+  mssv: string;
+  count: number; // so su kien khac nhau MSSV nay da diem danh tren thiet bi / fingerprint dang xet
+  firstAt: number; // ms, lan dau
+}
+
+// Chu may = MSSV gan voi may nay nhieu nhat (hoa thi lay nguoi gan som hon). Khong co lich su hoac chua ro -> null.
+// Nguoi nho diem danh ho thuong la nguoi lan dau xuat hien tren may, nen nguoi con lai la "nghi diem danh ho".
+export function pickOwner(candidates: OwnerCandidate[]): string | null {
+  const sorted = [...candidates].sort((a, b) => b.count - a.count || a.firstAt - b.firstAt);
+  const [top, next] = sorted;
+  if (!top || top.count === 0) return null;
+  if (!next) return null;
+  if (top.count > next.count) return top.mssv;
+  return top.count === next.count && top.firstAt < next.firstAt ? top.mssv : null;
+}
+
+export function roleOf(mssv: string, owner: string | null): DeviceRole {
+  if (owner === null) return 'UNKNOWN';
+  return mssv === owner ? 'OWNER' : 'SUSPECT';
+}
+
+export interface PhoneRow {
+  id: string;
+  mssv: string;
+  deviceId: string;
+  checkinAt: number; // ms
+  deviceFirstSeenAt: number; // ms
+  lat: number | null;
+  lng: number | null;
+}
+
+// thiet bi (cookie) duoc cap NGAY luot nay: tab an danh, xoa cookie, hoac trinh duyet nhung (Zalo/Facebook).
+// first_seen_at va checkin_at cua luot dau tien cung ghi tu mot gia tri `now` nen bang nhau tuyet doi.
+const isNewAtCheckin = (r: PhoneRow): boolean => r.deviceFirstSeenAt >= r.checkinAt;
+
+// [NV] 5.3 SHARED_PHONE: cung su kien + cung fingerprint (da loc o SQL), khac MSSV, khac ma thiet bi, cach nhau <= 2 phut,
+// it nhat mot ben la thiet bi moi (hai nguoi co hai may that deu da co cookie tu truoc), va CA HAI co GPS, cach nhau <= 10 m.
+// Thieu GPS thi khong ket luan (fingerprint + thoi gian dung mot minh se gan co nham hang loat o gio cao diem).
+// Tra khoang cach (m) giua hai luot; tra undefined khi khong khop.
+export function sharedPhoneMatch(a: PhoneRow, b: PhoneRow): { distanceM: number } | undefined {
+  if (a.mssv === b.mssv || a.deviceId === b.deviceId) return undefined;
+  if (Math.abs(a.checkinAt - b.checkinAt) > SHARED_PHONE_WINDOW_MS) return undefined;
+  if (!isNewAtCheckin(a) && !isNewAtCheckin(b)) return undefined;
+  if (a.lat === null || a.lng === null || b.lat === null || b.lng === null) return undefined;
+  const distanceM = haversineM(a.lat, a.lng, b.lat, b.lng);
+  return distanceM <= SHARED_PHONE_RADIUS_M ? { distanceM } : undefined;
 }

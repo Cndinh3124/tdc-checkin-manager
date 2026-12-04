@@ -34,6 +34,7 @@ export function ActivityDetail() {
   const [busy, setBusy] = useState(false);
   const [dlg, setDlg] = useState<Dlg>(null);
   const [text, setText] = useState('');
+  const [side, setSide] = useState<'history' | 'chat'>('history');
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -187,7 +188,7 @@ export function ActivityDetail() {
               {a.canEdit && <button className="btn" onClick={() => setDlg('link')}>+ Gắn buổi điểm danh</button>}
             </div>
             {(a.events ?? []).length === 0 && <p className="sub">Chưa gắn buổi nào. Gắn buổi điểm danh để số người tham gia tự lấy từ điểm danh.</p>}
-            <ul className="plain">
+            <ul className="plain scroll-list">
               {(a.events ?? []).map((ev) => (
                 <li key={ev.id}>
                   <Link to={`/su-kien/${ev.id}`}>{ev.title}</Link> <span className="sub">· {fmt(ev.startAt)} · {ev.attendanceCount} lượt</span>
@@ -218,9 +219,14 @@ export function ActivityDetail() {
           )}
 
           <div className="card">
-            <h2>Lịch sử</h2>
+            <div className="tabs" role="tablist">
+              <button role="tab" aria-selected={side === 'history'} className={side === 'history' ? 'on' : ''} onClick={() => setSide('history')}>Lịch sử ({timeline.length})</button>
+              <button role="tab" aria-selected={side === 'chat'} className={side === 'chat' ? 'on' : ''} onClick={() => setSide('chat')}>Trao đổi ({comments.length})</button>
+            </div>
+            {side === 'history' && (
+              <>
             {timeline.length === 0 && <p className="sub">Chưa có thay đổi.</p>}
-            <ul className="history">
+            <ul className="history scroll-list tall">
               {[...timeline].reverse().map((t, i) => (
                 <li key={i}>
                   <b>{t.kind === 'WORKFLOW' ? WORKFLOW_LABEL[t.action] ?? t.action : `Sửa hồ sơ (phiên bản ${t.version})`}</b>
@@ -236,12 +242,12 @@ export function ActivityDetail() {
                 </li>
               ))}
             </ul>
-          </div>
-
-          <div className="card">
-            <h2>Trao đổi</h2>
+              </>
+            )}
+            {side === 'chat' && (
+              <>
             {comments.length === 0 && <p className="sub">Chưa có bình luận.</p>}
-            <ul className="plain">
+            <ul className="plain scroll-list">
               {comments.map((c) => (
                 <li key={c.id}><b>{c.author ?? 'Ẩn danh'}</b> <span className="sub">· {fmt(c.createdAt)}</span><div style={{ whiteSpace: 'pre-wrap' }}>{c.content}</div></li>
               ))}
@@ -254,6 +260,8 @@ export function ActivityDetail() {
                 </label>
                 <button className="btn primary" disabled={busy || text.trim().length === 0}>Gửi</button>
               </form>
+            )}
+              </>
             )}
           </div>
         </div>

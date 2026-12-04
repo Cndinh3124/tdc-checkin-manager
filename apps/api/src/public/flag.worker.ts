@@ -11,8 +11,10 @@ import { SettingsService } from '../settings/settings.service';
 import { Attendance } from './entities/attendance.entity';
 import { FlagCode } from './entities/attendance-flag.entity';
 import { Device } from './entities/device.entity';
-import { findBurst, haversineM, isSimilar, levenshtein, normalizeName } from './flag-rules';
-import { GPS_LOW_ACCURACY_M } from './public.constants';
+import {
+  findBurst, haversineM, isSimilar, levenshtein, normalizeName, OwnerCandidate, pickOwner, PhoneRow, roleOf, sharedPhoneMatch,
+} from './flag-rules';
+import { GPS_LOW_ACCURACY_M, SHARED_PHONE_WINDOW_MS } from './public.constants';
 
 interface Job {
   id: string;
@@ -120,14 +122,19 @@ export class FlagWorker implements OnModuleInit, OnModuleDestroy {
     await this.geoFlags(att, event, raise);
     await this.duplicateFlags(att, raise);
     await this.deviceFlags(att, raise);
+    await this.phoneFlags(att, device, raise);
     await this.historyFlags(att, raise);
     await this.burstFlags(att, device, raise);
     await this.duesFlags(att, raise);
 
     for (const [id, code, detail] of flags) {
-      await this.ds.query('INSERT IGNORE INTO attendance_flags (attendance_id, code, detail_json) VALUES (?, ?, ?)', [
-        id, code, detail ? JSON.stringify(detail) : null,
-      ]);
+      // co da co thi giu nguyen, chi cap nhat chi tiet (nguoi lien quan co the them sau khi co luot moi).
+      // Khong dung ON DUPLICATE KEY UPDATE: nhieu worker cung chen co se khoa chong nhau (deadlock).
+      const json = detail ? JSON.stringify(detail) : null;
+      const res = await this.ds.query('INSERT IGNORE INTO attendance_flags (attendance_id, code, detail_json) VALUES (?, ?, ?)', [id, code, json]);
+      if (json !== null && res?.affectedRows === 0) {
+        await this.ds.query('UPDATE attendance_flags SET detail_json = ? WHERE attendance_id = ? AND code = ?', [json, id, code]);
+      }
     }
     await this.upsertStudent(att);
   }
@@ -169,12 +176,104 @@ export class FlagWorker implements OnModuleInit, OnModuleDestroy {
 
     const days = await this.settings.get<number>('device_mssv_window_days');
     const since = new Date(att.checkinAt.getTime() - days * 86_400_000);
-    const others: Array<{ mssv: string }> = await this.ds.query(
+    const bound: Array<{ mssv: string }> = await this.ds.query(
       'SELECT mssv FROM student_devices WHERE device_id = ? AND mssv <> ? AND first_seen_at >= ? AND first_seen_at <= ?',
       [att.deviceId, att.mssv, since, att.checkinAt],
     );
     // lech <= 2 ky tu la go nham, khong tinh la MSSV khac han
-    if (others.some((o) => levenshtein(o.mssv, att.mssv) > 2)) raise(att.id, 'DEVICE_MULTI_MSSV');
+    const others = [...new Set(bound.map((o) => o.mssv))].filter((m) => levenshtein(m, att.mssv) > 2);
+    if (others.length === 0) return;
+
+    // Gan co DOI XUNG: ca luot nay lan luot gan nhat cua moi MSSV khac tren may nay, kem vai tro de nguoi duyet biet ai la chu may
+    // va ai nghi duoc diem danh ho (thu tu diem danh khong noi len dieu do).
+    const group = [att.mssv, ...others];
+    const rows: Array<{ id: string; mssv: string; fullName: string; eventId: string; at: Date }> = await this.ds.query(
+      `SELECT id, mssv, full_name AS fullName, event_id AS eventId, checkin_at AS at FROM attendances
+        WHERE device_id = ? AND voided_at IS NULL AND mssv IN (${group.map(() => '?').join(',')}) ORDER BY checkin_at DESC`,
+      [att.deviceId, ...group],
+    );
+    const by = new Map<string, typeof rows>();
+    for (const r of rows) by.set(r.mssv, [...(by.get(r.mssv) ?? []), r]);
+    const candidates: OwnerCandidate[] = group.map((m) => {
+      const list = by.get(m) ?? [];
+      return {
+        mssv: m, count: new Set(list.map((r) => r.eventId)).size,
+        firstAt: list.length ? Math.min(...list.map((r) => new Date(r.at).getTime())) : Number.MAX_SAFE_INTEGER,
+      };
+    });
+    const owner = pickOwner(candidates);
+    const info = (m: string) => {
+      const list = by.get(m) ?? [];
+      return {
+        mssv: m, fullName: list[0]?.fullName ?? null, role: roleOf(m, owner),
+        events: candidates.find((c) => c.mssv === m)?.count ?? 0, lastAt: list[0] ? new Date(list[0].at).toISOString() : null,
+      };
+    };
+    for (const m of group) {
+      const target = m === att.mssv ? att.id : by.get(m)?.[0]?.id;
+      if (!target) continue;
+      raise(target, 'DEVICE_MULTI_MSSV', { role: roleOf(m, owner), others: group.filter((x) => x !== m).map(info) });
+    }
+  }
+
+  // [NV] 5.3 SHARED_PHONE: cung mot dien thoai that nhung khac ma thiet bi (tab an danh, xoa cookie, trinh duyet nhung cua
+  // Zalo/Facebook) trong cung su kien. Sinh vien dung 3G/4G nen KHONG xet IP; thay bang fingerprint + thoi gian + GPS gan nhau.
+  // Cung fingerprint + cung IP da bi chan luc diem danh (checkin.service), day la phan con lai: IP di dong tuy tien doi.
+  // Gan co DOI XUNG cho moi luot trong nhom, kem vai tro: chu may = nguoi da diem danh bang fingerprint nay o su kien khac.
+  private async phoneFlags(att: Attendance, device: Device | null, raise: Raise): Promise<void> {
+    if (!device?.fingerprintHash || !att.deviceId) return;
+    const at = att.checkinAt.getTime();
+    const found: Array<{ id: string; mssv: string; fullName: string; deviceId: string; at: Date; first: Date; lat: number | null; lng: number | null }> =
+      await this.ds.query(
+        `SELECT a.id, a.mssv, a.full_name AS fullName, a.device_id AS deviceId, a.checkin_at AS at, d.first_seen_at AS \`first\`, a.lat, a.lng
+           FROM attendances a JOIN devices d ON d.id = a.device_id
+          WHERE a.event_id = ? AND d.fingerprint_hash = ? AND a.id <> ? AND a.mssv <> ? AND a.device_id <> ? AND a.voided_at IS NULL
+            AND a.checkin_at BETWEEN ? AND ?`,
+        [att.eventId, device.fingerprintHash, att.id, att.mssv, att.deviceId,
+          new Date(at - SHARED_PHONE_WINDOW_MS), new Date(at + SHARED_PHONE_WINDOW_MS)],
+      );
+    const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    const pivot: PhoneRow = {
+      id: att.id, mssv: att.mssv, deviceId: att.deviceId, checkinAt: at, deviceFirstSeenAt: device.firstSeenAt.getTime(),
+      lat: att.lat, lng: att.lng,
+    };
+    const members = [{ row: pivot, name: att.fullName }];
+    for (const f of found) {
+      const row: PhoneRow = {
+        id: f.id, mssv: f.mssv, deviceId: f.deviceId, checkinAt: new Date(f.at).getTime(),
+        deviceFirstSeenAt: new Date(f.first).getTime(), lat: num(f.lat), lng: num(f.lng),
+      };
+      if (sharedPhoneMatch(pivot, row)) members.push({ row, name: f.fullName });
+    }
+    if (members.length < 2) return;
+
+    const mssvs = [...new Set(members.map((m) => m.row.mssv))];
+    const hist: Array<{ mssv: string; n: string | number; first: Date }> = await this.ds.query(
+      `SELECT a.mssv, COUNT(DISTINCT a.event_id) AS n, MIN(a.checkin_at) AS \`first\`
+         FROM attendances a JOIN devices d ON d.id = a.device_id
+        WHERE a.mssv IN (${mssvs.map(() => '?').join(',')}) AND d.fingerprint_hash = ? AND a.event_id <> ? AND a.voided_at IS NULL
+        GROUP BY a.mssv`,
+      [...mssvs, device.fingerprintHash, att.eventId],
+    );
+    const owner = pickOwner(mssvs.map((m) => {
+      const h = hist.find((x) => x.mssv === m);
+      return { mssv: m, count: h ? Number(h.n) : 0, firstAt: h ? new Date(h.first).getTime() : Number.MAX_SAFE_INTEGER };
+    }));
+    const pair = (a: PhoneRow, b: PhoneRow) => {
+      const gps = a.lat !== null && a.lng !== null && b.lat !== null && b.lng !== null;
+      return {
+        gapSec: Math.round(Math.abs(a.checkinAt - b.checkinAt) / 1000),
+        distanceM: gps ? haversineM(a.lat as number, a.lng as number, b.lat as number, b.lng as number) : null,
+      };
+    };
+    for (const m of members) {
+      raise(m.row.id, 'SHARED_PHONE', {
+        role: roleOf(m.row.mssv, owner),
+        others: members.filter((x) => x !== m).map((x) => ({
+          mssv: x.row.mssv, fullName: x.name, role: roleOf(x.row.mssv, owner), ...pair(m.row, x.row),
+        })),
+      });
+    }
   }
 
   // [NV] MSSV nam trong danh sach chua dong doan phi - hoi phi: chi gan co, nguoi duyet tu quyet dinh diem ren luyen

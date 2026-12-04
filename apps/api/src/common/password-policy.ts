@@ -1,4 +1,4 @@
-// Chinh sach mat khau - dac ta 8.1 (>= 10 ky tu, chan mat khau pho bien)
+// Chinh sach mat khau - dac ta 8.1 (>= 12 ky tu, chan mat khau pho bien / chi gom so / chua ten email)
 import { Err } from './errors';
 
 const COMMON = new Set([
@@ -7,16 +7,22 @@ const COMMON = new Set([
   'tdc1234567', 'tdc@123456', 'doanhoi1234', 'thuduc12345',
 ]);
 
+const MIN_LENGTH = 12;
+const MAX_LENGTH = 128; // argon2 hash tren chuoi dai ton tai nguyen; chan som
+
 export function assertStrongPassword(pw: string, email?: string): void {
-  if (pw.length < 10) {
-    throw Err.bad('WEAK_PASSWORD', 'Mật khẩu phải có ít nhất 10 ký tự.');
+  if (pw.length < MIN_LENGTH) {
+    throw Err.bad('WEAK_PASSWORD', `Mật khẩu phải có ít nhất ${MIN_LENGTH} ký tự.`);
   }
+  if (pw.length > MAX_LENGTH) throw Err.bad('WEAK_PASSWORD', `Mật khẩu tối đa ${MAX_LENGTH} ký tự.`);
   const lower = pw.toLowerCase();
-  if (COMMON.has(lower) || /^(.)\1+$/.test(pw)) {
+  // [BM] chi gom chu so / chi gom mot loai ky tu lap lai de doan bang tu dien
+  if (COMMON.has(lower) || /^(.)\1+$/.test(pw) || /^\d+$/.test(pw)) {
     throw Err.bad('WEAK_PASSWORD', 'Mật khẩu quá phổ biến, vui lòng chọn mật khẩu khác.');
   }
-  // khong cho dung phan truoc @ cua email lam mat khau
-  if (email && lower === email.split('@')[0].toLowerCase()) {
-    throw Err.bad('WEAK_PASSWORD', 'Mật khẩu không được trùng với tên email.');
+  // khong cho dung phan truoc @ cua email lam mat khau, hoac chua nguyen phan do (>= 4 ky tu)
+  const local = email ? email.split('@')[0].toLowerCase() : '';
+  if (local && (lower === local || (local.length >= 4 && lower.includes(local)))) {
+    throw Err.bad('WEAK_PASSWORD', 'Mật khẩu không được trùng hoặc chứa tên email.');
   }
 }

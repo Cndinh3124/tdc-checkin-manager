@@ -13,6 +13,8 @@ export const Err = {
   forbidden: () => appError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này.'),
   passwordChangeRequired: () =>
     appError(403, 'PASSWORD_CHANGE_REQUIRED', 'Bạn cần đổi mật khẩu trước khi tiếp tục.'),
+  twoFactorSetupRequired: () =>
+    appError(403, 'TWO_FACTOR_SETUP_REQUIRED', 'Bạn cần bật xác thực 2 bước trước khi tiếp tục.'),
   notFound: (what: string) => appError(404, 'NOT_FOUND', `Không tìm thấy ${what}.`),
   conflict: (code: string, message: string) => appError(409, code, message),
   bad: (code: string, message: string) => appError(400, code, message),

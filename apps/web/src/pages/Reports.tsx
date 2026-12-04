@@ -52,6 +52,7 @@ export function Reports() {
         {!data && !error && <p>Đang tải…</p>}
         {data && data.items.length === 0 && <p className="sub" style={{ margin: 0 }}>Chưa có dữ liệu trong khoảng này.</p>}
         {data && data.items.length > 0 && (
+          <div className="scroll-table">
           <table>
             {data.by === 'faculty' ? (
               <>
@@ -65,6 +66,7 @@ export function Reports() {
               </>
             )}
           </table>
+          </div>
         )}
         {data && <p className="sub" style={{ margin: '12px 0 0' }}>Tổng cộng: <b>{data.totalDrl}</b> điểm{data.by === 'student' ? ` · ${data.total} sinh viên` : ''}</p>}
         {data && data.by === 'student' && data.total > LIMIT && (

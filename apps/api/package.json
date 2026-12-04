@@ -2,6 +2,8 @@
   "name": "@tdc/api",
   "version": "0.1.0",
   "private": true,
+  "author": "Cndinh3124",
+  "license": "UNLICENSED",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
@@ -11,7 +13,8 @@
     "test": "jest --runInBand",
     "migration:run": "node --env-file=.env dist/database/run-migrations.js",
     "migration:generate": "tsx --env-file=.env ./node_modules/typeorm/cli.js migration:generate -d src/database/data-source.ts",
-    "create-admin": "node --env-file=.env dist/cli/create-admin.js"
+    "create-admin": "node --env-file=.env dist/cli/create-admin.js",
+    "reset-2fa": "node --env-file=.env dist/cli/reset-2fa.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.8",
@@ -26,6 +29,7 @@
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "dejavu-fonts-ttf": "^2.37.3",
+    "docx": "^9.5.0",
     "exceljs": "^4.4.0",
     "helmet": "^8.3.0",
     "mysql2": "^3.24.6",
