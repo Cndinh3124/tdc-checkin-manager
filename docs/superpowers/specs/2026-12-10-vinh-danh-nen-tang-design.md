@@ -188,6 +188,7 @@ Trạng thái hoạt động lấy theo `profiles.is_active` (một nguồn duy 
 - Lưu vào thư mục `REWARD_UPLOAD_DIR` (module tự đọc `process.env`, mặc định `./data/rewards` khi chạy dev; khi khởi động kiểm tra ghi được, không được thì **dừng API với thông báo rõ** thay vì chạy rồi lỗi lúc upload), đường dẫn do server sinh: `profiles/<MSSV>/<uuid>.<ext>`. Giai đoạn 2 dùng `evidence/<MSSV>/<năm học>/<mã danh hiệu>/<mã tiêu chí>/<uuid>.<ext>` theo đặc tả.
 - Ghi file xong mới ghi DB trong transaction; DB lỗi thì xóa file vừa ghi.
 - Thay ảnh chân dung: bản cũ đánh `deleted_at`, file vật lý giữ lại (dọn bằng tác vụ sau, ngoài phạm vi).
+- Web hiển thị ảnh bằng cách `fetch` kèm access token rồi `URL.createObjectURL` (thẻ `<img>` không gửi được header `Authorization`); CSP hiện có đã cho `img-src blob:` nên không phải sửa nginx.
 - Trả file: stream với `Content-Type` từ DB, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, no-store`. Không có đường dẫn tĩnh nào tới thư mục upload.
 
 ### 6.7 API sinh viên (`/api/student`, qua `StudentAuthGuard`)
