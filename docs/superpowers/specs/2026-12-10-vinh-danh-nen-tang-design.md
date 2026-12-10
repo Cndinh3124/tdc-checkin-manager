@@ -218,7 +218,7 @@ Không bao giờ đưa hash, token, mật khẩu vào before/after.
 ### 6.9 Web
 
 - **Admin** (trong `Layout` hiện có, cả hai vai trò): `/khen-thuong/ho-so` (danh sách, lọc, thêm lẻ, import có bước xem trước, tải file mẫu), `/khen-thuong/ho-so/:id` (xem / sửa, đổi ảnh, ngừng / mở lại, reset mật khẩu có hộp xác nhận). Hàm gọi API thêm vào `api.ts`.
-- **Sinh viên** (bố cục riêng, không dùng `Layout` admin): `/sinh-vien/dang-nhap`, `/sinh-vien/doi-mat-khau`, `/sinh-vien/ho-so`. Gọi API qua file mới `src/studentApi.ts`; access token sinh viên giữ trong bộ nhớ (context riêng, không dùng `localStorage`), refresh qua cookie khi tải lại trang.
+- **Sinh viên** (bố cục riêng, không dùng `Layout` admin): `/cong-sinh-vien/dang-nhap`, `/cong-sinh-vien/doi-mat-khau`, `/cong-sinh-vien/ho-so` (không dùng `/sinh-vien`: route đó đã là trang "Hồ sơ sinh viên" của admin). Gọi API qua file mới `src/studentApi.ts`; access token sinh viên giữ trong bộ nhớ (context riêng, không dùng `localStorage`), refresh qua cookie khi tải lại trang.
 - Mục menu "Khen thưởng" trong `Layout` là sửa file cũ: **cần trưởng nhóm đồng ý**; nếu không, tạm truy cập bằng đường dẫn trực tiếp.
 
 ### 6.10 Test
