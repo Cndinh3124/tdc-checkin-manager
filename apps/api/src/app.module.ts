@@ -13,6 +13,7 @@ import { AppEnv } from './config/env';
 import { buildDbOptions } from './database/data-source';
 import { EventsModule } from './events/events.module';
 import { HealthController } from './health.controller';
+import { HonorsModule } from './honors/honors.module';
 import { PublicModule } from './public/public.module';
 import { ReportsModule } from './reports/reports.module';
 import { SettingsModule } from './settings/settings.module';
@@ -45,6 +46,7 @@ import { RetentionModule } from './retention/retention.module';
     StudentsModule,
     ReportsModule,
     DashboardModule,
+    HonorsModule,
   ],
   controllers: [HealthController],
 })

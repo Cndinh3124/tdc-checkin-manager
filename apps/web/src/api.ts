@@ -110,7 +110,8 @@ function refresh(): Promise<boolean> {
 async function send(path: string, init: RequestInit, retry = true): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  if (init.body) headers.set('Content-Type', 'application/json');
+  // FormData (tai anh): de trinh duyet tu dat multipart boundary
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const res = await fetch(`/api${path}`, { ...init, headers });
   if (res.status === 401 && retry && (await refresh())) return send(path, init, false);
   if (res.status === 401) onSessionLost();
@@ -121,6 +122,13 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   const res = await send(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!res.ok) throw await toError(res);
   return res.status === 204 ? (undefined as T) : res.json();
+}
+
+// gui multipart (tai anh len) - PUT / POST kem FormData
+export async function apiForm<T>(method: string, path: string, form: FormData): Promise<T> {
+  const res = await send(path, { method, body: form });
+  if (!res.ok) throw await toError(res);
+  return res.json();
 }
 
 // anh QR can header Authorization nen tai ve dang blob roi tao object URL
@@ -480,4 +488,70 @@ export interface ActivityStats {
   byUnit: ActivityGroup[];
   byCategory: ActivityGroup[];
   byMonth: ActivityGroup[];
+}
+
+// ---------- vinh danh - tuyen duong: ho so sinh vien xet danh hieu ----------
+
+export interface HonorProfile {
+  id: string;
+  mssv: string;
+  fullName: string;
+  className: string;
+  phone: string | null;
+  email: string | null;
+  faculty: { id: string; name: string; code: string };
+  hasPortrait: boolean;
+  applicationCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type HonorApplicationStatus = 'DRAFT' | 'SUBMITTED' | 'FACULTY_REVIEWED' | 'NEEDS_INFO' | 'APPROVED' | 'REJECTED';
+
+export interface HonorApplicationItem {
+  id: string;
+  status: HonorApplicationStatus;
+  className: string;
+  title: { id: string; code: string; name: string };
+  academicYear: { id: string; name: string };
+  createdAt: string;
+}
+
+export interface HonorTitleItem {
+  id: string;
+  code: string;
+  name: string;
+  academicYear: { id: string; name: string };
+  submissionOpenAt: string | null;
+  submissionCloseAt: string | null;
+  locked: boolean;
+  open: boolean;
+}
+
+export interface HonorProfileDetail {
+  profile: HonorProfile;
+  applications: HonorApplicationItem[];
+}
+
+// du lieu tham chieu chi doc tu he thong diem danh
+export interface HonorReference {
+  mssv: string;
+  student: { fullName: string; facultyUnitId: string | null; firstSeenAt: string; mergedInto: string | null } | null;
+  attendance: { total: number; approved: number; pending: number; rejected: number; approvedDrl: number };
+  approvedAttendances: {
+    attendanceId: string;
+    eventId: string;
+    eventTitle: string;
+    eventStartAt: string;
+    checkinAt: string;
+    drlAwarded: number | null;
+  }[];
+  flags: { flaggedAttendances: number; byCode: { code: string; count: number; lastAt: string }[] };
+}
+
+export interface MssvCheckResult {
+  mssv: string;
+  existing: HonorProfile | null;
+  existsElsewhere: boolean;
+  suggestion: { fullName: string; facultyUnitId: string | null } | null;
 }
