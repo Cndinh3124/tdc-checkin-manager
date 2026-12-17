@@ -26,7 +26,13 @@ import { Activity } from '../activities/entities/activity.entity';
 import {
   ActivityCoUnit, ActivityEvent, ActivityLink, ActivityVersion, Comment, Notification, WorkflowAction,
 } from '../activities/entities/activity-parts.entity';
+import {
+  HonorApplication, HonorCriterion, HonorCriterionEntry, HonorEvidence, HonorFile,
+  HonorProfile, HonorPublication, HonorReviewLog, HonorTemplate, HonorTitle,
+} from '../honors/entities';
 import { AddActivities1793800000000 } from './migrations/1793800000000-add-activities';
+import { AddHonors1794000000000 } from './migrations/1794000000000-add-honors';
+import { HonorProfileContact1794000000001 } from './migrations/1794000000001-honor-profile-contact';
 import { InitSchema1793495899423 } from './migrations/1793495899423-init-schema';
 import { AddEvents1793500640024 } from './migrations/1793500640024-add-events';
 import { AddEventFacultyView1793501916085 } from './migrations/1793501916085-add-event-faculty-view';
@@ -40,10 +46,13 @@ export const ENTITIES = [
   Device, Student, StudentDevice, Attendance, AttendanceFlag, AttendanceEdit, AttendanceJob, EventCounter, EventCodeFailure, Appeal,
   AcademicYear, ActivityCategory, ActivityCodeSequence, Activity, ActivityLink, ActivityCoUnit, ActivityEvent, ActivityVersion,
   WorkflowAction, Comment, Notification,
+  HonorFile, HonorProfile, HonorTitle, HonorCriterion, HonorApplication, HonorCriterionEntry, HonorEvidence, HonorReviewLog,
+  HonorTemplate, HonorPublication,
 ];
 export const MIGRATIONS = [
   InitSchema1793495899423, AddEvents1793500640024, AddEventFacultyView1793501916085, EventFacultyViewMode1793502499621,
   AddAttendance1793600000000, AddAppeals1793700000000, AddActivities1793800000000, StudentProfileLock1793900000000,
+  AddHonors1794000000000, HonorProfileContact1794000000001,
 ];
 
 export function buildDbOptions(env: AppEnv): DataSourceOptions {

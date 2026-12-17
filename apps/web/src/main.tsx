@@ -35,6 +35,7 @@ const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
 const Review = lazy(() => import('./pages/Review').then((m) => ({ default: m.Review })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const HonorProfiles = lazy(() => import('./pages/HonorProfiles').then((m) => ({ default: m.HonorProfiles })));
 const Students = lazy(() => import('./pages/Students').then((m) => ({ default: m.Students })));
 const Units = lazy(() => import('./pages/Units').then((m) => ({ default: m.Units })));
 const Users = lazy(() => import('./pages/Users').then((m) => ({ default: m.Users })));
@@ -69,6 +70,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/khieu-nai" element={<Appeals />} />
             <Route path="/sinh-vien" element={<Students />} />
             <Route path="/bao-cao" element={<Reports />} />
+            <Route path="/khen-thuong/ho-so" element={<HonorProfiles />} />
             <Route element={<RequireAdmin />}>
               <Route path="/tai-khoan" element={<Users />} />
               <Route path="/don-vi" element={<Units />} />
